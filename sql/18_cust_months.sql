@@ -1,3 +1,4 @@
+-- ผู้ใช้น้ำ id 1363: เฉพาะมิเตอร์หอถัง 42472469 = T2.3 (Fix Rate 5 บาท) · มิเตอร์อื่นของรายเดียวกัน (มิเตอร์เก่าสำนักงาน อบต. 3576561) = T2 (คุณวิชาญยืนยัน 29/11/69)
 -- 18_cust_months : หน่วยน้ำรายเดือนรายผู้ใช้น้ำ — ใช้คำนวณตามช่วงเดือนที่เลือกบนหน้าเว็บ
 --   (หน้าการใช้น้ำเทียบปีก่อน: จัดกลุ่มเพิ่ม/ลด/ใหม่/หยุดใช้ · หน้ารายได้ตามกลุ่มลูกค้า: นับจำนวนลูกค้าไม่ซ้ำในช่วง)
 -- ช่วงข้อมูล = 12 เดือนก่อน $1 ถึงสิ้นเดือนก่อนวันอ้างอิง $2 · months = รายชื่อเดือนเรียงตามช่อง u
@@ -30,7 +31,7 @@ inv as (select distinct on (i.invoice_number, i.customer_water_id, i.issue_date,
         from record_invoices i, p where i.status <> 'cancelled' and not exists (select 1 from vw_dash_credit_notes zr where zr.record_invoice_id = i.id and (coalesce(zr.status, '') <> 'cancelled' or zr.credit_note_number in ('CN2608210003', 'CN2608210004')) and zr.total >= i.total - 0.01) and i.issue_date between p.a0 and p.e1 and i.customer_water_id is not null
         order by i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit, i.id),
 u as (
-  select i.customer_water_id cwid, i.branch_id, null::text tyo, to_char(i.issue_date, 'YYYY-MM') m, i.water_unit q, false l from inv i
+  select i.customer_water_id cwid, i.branch_id, case when (i.customer_water_id = 1363 and ltrim(coalesce(i.meter_number, i.customer_meter_number, ''), '0') <> '42472469') then 'T2' end tyo, to_char(i.issue_date, 'YYYY-MM') m, i.water_unit q, false l from inv i
   union all
   select f.customer_water_id, f.branch_id, case f.customer_water_id when 4 then 'T2.2' when 2438 then 'T3.1' else 'T2.3' end, to_char(f.bill_date, 'YYYY-MM'), null, true
   from vw_dash_bill_invoice_fees f, p where f.status = 'active' and f.customer_water_id in (select cw from big) and f.invoice_number not like 'BL%' and f.bill_date between p.a0 and p.e1 and not exists (select 1 from record_invoices zd where zd.invoice_number = f.invoice_number and zd.customer_water_id = f.customer_water_id and zd.status <> 'cancelled')),

@@ -1,3 +1,4 @@
+-- ผู้ใช้น้ำ id 1363: เฉพาะมิเตอร์หอถัง 42472469 = T2.3 (Fix Rate 5 บาท) · มิเตอร์อื่นของรายเดียวกัน (มิเตอร์เก่าสำนักงาน อบต. 3576561) = T2 (คุณวิชาญยืนยัน 29/11/69)
 -- สาขาของ BL งานขายที่ไม่ผูกสาขาใน WMS (คุณวิชาญยืนยัน 21/11/69): BL2611040002 = สาคู (1) · BL2605230004, BL2606100002 = ไม้ขาว (2)
 -- 13_revenue_groups : รายได้ตามกลุ่มลูกค้า รายเดือน แยกสาขา(ตำบล) x ประเภท x หมู่ — หน้าเว็บรวมตามช่วงเดือนที่เลือก เทียบช่วงเดียวกันปีก่อน
 -- ช่วงข้อมูล = 12 เดือนก่อน $1 ถึงสิ้นเดือนก่อนวันอ้างอิง $2 (ให้ทุกเดือนที่เลือกได้มีปีก่อนไว้เทียบ)
@@ -34,26 +35,27 @@ u as (
   select i.issue_date d, i.branch_id, i.customer_water_id cwid, 'W' src, i.sum wat, i.sum_service svc,
          case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0 else i.discount * (i.sum + i.sum_service) / i.total_before_discount end disc,
          i.water_unit units,
-         case when i.discount_config ->> 'discount_type' = 'free_units' then least(i.water_unit, (i.discount_config ->> 'discount_value')::numeric) else 0 end free
+         case when i.discount_config ->> 'discount_type' = 'free_units' then least(i.water_unit, (i.discount_config ->> 'discount_value')::numeric) else 0 end free,
+         (i.customer_water_id = 1363 and ltrim(coalesce(i.meter_number, i.customer_meter_number, ''), '0') <> '42472469') off
   from inv i
   union all
   select f.bill_date, coalesce(f.branch_id, case f.invoice_number when 'BL2611040002' then 1 when 'BL2605230004' then 2 when 'BL2606100002' then 2 end), f.customer_water_id, case when f.customer_water_id in (select cw from big) and f.invoice_number not like 'BL%' then 'L' else 'F' end,
          case when f.customer_water_id in (select cw from big) and f.invoice_number not like 'BL%' then f.subtotal else 0 end::numeric,
-         case when f.customer_water_id in (select cw from big) and f.invoice_number not like 'BL%' then 0 else f.subtotal end::numeric, 0::numeric, null::numeric, 0::numeric
+         case when f.customer_water_id in (select cw from big) and f.invoice_number not like 'BL%' then 0 else f.subtotal end::numeric, 0::numeric, null::numeric, 0::numeric, false
   from vw_dash_bill_invoice_fees f, w where f.status = 'active' and (f.bill_date between w.a0 and w.e1) and not exists (select 1 from record_invoices zd where zd.invoice_number = f.invoice_number and zd.customer_water_id = f.customer_water_id and zd.status <> 'cancelled')
   union all
-  select n.issue_date, n.branch_id, n.customer_water_id, 'C', -(n.total * (n.sum + n.sum_service) / nullif(n.sum + n.sum_service + n.vat, 0)), 0::numeric, 0::numeric, null::numeric, 0::numeric
+  select n.issue_date, n.branch_id, n.customer_water_id, 'C', -(n.total * (n.sum + n.sum_service) / nullif(n.sum + n.sum_service + n.vat, 0)), 0::numeric, 0::numeric, null::numeric, 0::numeric, false
   from vw_dash_credit_notes n, w where (coalesce(n.status, '') <> 'cancelled' or n.credit_note_number in ('CN2608210003', 'CN2608210004')) and not exists (select 1 from record_invoices zi where zi.id = n.record_invoice_id and n.total >= zi.total - 0.01) and (n.issue_date between w.a0 and w.e1)),
 x as (
   select extract(year from u.d)::int y, to_char(u.d, 'MM') mm, coalesce(b.name, 'ไม่ระบุ') br,
-         coalesce(case when u.cwid = 4 then 'T2.2' when u.cwid = 2438 then 'T3.1' when u.cwid = 1363 and u.src = 'L' then 'T2.3' else cw.ty end, '?') ty, coalesce(cw.moo, 'ไม่ระบุหมู่') moo, u.src,
+         coalesce(case when u.off then 'T2' when u.cwid = 4 then 'T2.2' when u.cwid = 2438 then 'T3.1' when u.cwid = 1363 and u.src = 'L' then 'T2.3' else cw.ty end, '?') ty, coalesce(cw.moo, 'ไม่ระบุหมู่') moo, u.src,
          sum(u.wat) wat, sum(u.svc) svc, sum(u.disc) disc, sum(u.units) units, sum(u.free) free,
          count(distinct u.cwid) filter (where u.src in ('W', 'L')) cm
   from u left join cw on cw.id = u.cwid left join branches b on b.id = u.branch_id
   group by 1, 2, 3, 4, 5, 6),
 -- cust = ลูกค้าไม่ซ้ำของช่วงค่าเริ่มต้น (window) · ช่วงอื่นหน้าเว็บนับจาก 18_cust_months
 cust as (
-  select extract(year from u.d)::int y, coalesce(b.name, 'ไม่ระบุ') br, coalesce(case when u.cwid = 4 then 'T2.2' when u.cwid = 2438 then 'T3.1' when u.cwid = 1363 and u.src = 'L' then 'T2.3' else cw.ty end, '?') ty,
+  select extract(year from u.d)::int y, coalesce(b.name, 'ไม่ระบุ') br, coalesce(case when u.off then 'T2' when u.cwid = 4 then 'T2.2' when u.cwid = 2438 then 'T3.1' when u.cwid = 1363 and u.src = 'L' then 'T2.3' else cw.ty end, '?') ty,
          coalesce(cw.moo, 'ไม่ระบุหมู่') moo, count(distinct u.cwid) n
   from u left join cw on cw.id = u.cwid left join branches b on b.id = u.branch_id, w
   where u.src in ('W', 'L') and (u.d between w.s1 and w.e1 or u.d between w.s0 and w.e0) group by 1, 2, 3, 4)
