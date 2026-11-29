@@ -41,7 +41,7 @@ f as (
     and not exists (select 1 from record_invoices zd where zd.invoice_number = f.invoice_number and zd.customer_water_id = f.customer_water_id and zd.status <> 'cancelled')
   group by 1, 2, 3),
 c as (
-  select to_char(n.issue_date, 'YYYY-MM') m, n.branch_id, coalesce(cw.ty, '?') ty, 'C' src,
+  select to_char(n.issue_date, 'YYYY-MM') m, n.branch_id, case when (n.customer_water_id = 1363 and exists (select 1 from record_invoices ri where ri.id = n.record_invoice_id and ltrim(coalesce(ri.meter_number, ri.customer_meter_number, ''), '0') <> '42472469')) then 'T2' else coalesce(cw.ty, '?') end ty, 'C' src,
          count(*) docs, -sum(n.total * (n.sum + n.sum_service) / nullif(n.sum + n.sum_service + n.vat, 0)) wat, 0::numeric svc, 0::numeric disc, null::numeric units, null::numeric free_units, -sum(n.total - n.total * (n.sum + n.sum_service) / nullif(n.sum + n.sum_service + n.vat, 0)) vat_doc
   from vw_dash_credit_notes n left join cw on cw.id = n.customer_water_id
   where (coalesce(n.status, '') <> 'cancelled' or n.credit_note_number in ('CN2608210003', 'CN2608210004')) and not exists (select 1 from record_invoices zi where zi.id = n.record_invoice_id and n.total >= zi.total - 0.01) and n.issue_date between $1::date and $2::date
