@@ -1660,7 +1660,7 @@
     const ytdMs = monthsBetween(Y + '-01', M), ytdPs = monthsBetween(Yp + '-01', My);
     if ($('f-to').value !== M) $('f-to').value = M; // เดือนที่เลือกไม่มีปีก่อน/ยังไม่ครบเดือน → แสดงเดือนที่ใช้จริง
     const all = (ms) => sumM(ms, null);
-    const exP = (ms) => { const a = all(ms), p = sumM(ms, ['T2.2']); return { net: a.net - p.net, units: a.units - p.units, pnet: a.pnet - p.pnet }; };
+    const exP = (ms) => { const a = all(ms), p = okTy('T2.2') ? sumM(ms, ['T2.2']) : { net: 0, units: 0, pnet: 0 }; return { net: a.net - p.net, units: a.units - p.units, pnet: a.pnet - p.pnet }; };
     const cur = all([M]), prv = all([Mp]), ly = all([My]), ytd = all(ytdMs), ytdP = all(ytdPs);
     const xc = exP([M]), xp = exP([Mp]), xy = exP([My]), xytd = exP(ytdMs), xytdP = exP(ytdPs);
     const pu = (a) => (a.units ? a.pnet / a.units : null);
@@ -1716,7 +1716,7 @@
           ${kpi(`ปริมาณน้ำ ${mLabel(M)}`, int(cur.units), 'ลบ.ม.', 'ปริมาณน้ำที่ออกใบแจ้งหนี้ในเดือน', [cmpRow('MoM', cur.units, prv.units), cmpRow('YoY', cur.units, ly.units)])}
           ${kpi('ราคาเฉลี่ยต่อหน่วย', nf2.format(pu(cur) || 0), 'บาท/ลบ.ม.', 'รายได้ค่าน้ำ+บริการ ÷ ลบ.ม. ที่ออกบิล · เปลี่ยนตามสัดส่วนลูกค้า (mix)', [cmpRow('MoM', pu(cur), pu(prv)), cmpRow('YoY', pu(cur), pu(ly))])}
           ${kpi(`YTD ม.ค.–${TH_M[+M.slice(5) - 1]}`, mm(ytd.net), 'ล้านบาท', 'รายได้สะสมตั้งแต่ต้นปี เทียบช่วงเดียวกันปีก่อน', [cmpRow('YoY', ytd.net, ytdP.net), cmpRow('ไม่รวม กปภ.', xytd.net, xytdP.net)])}
-          ${kpi(`ประมาณการทั้งปี ${+Y + 543}`, mm(fc.fc), 'ล้านบาท', `${fc.method}`, fc.prev ? [cmpRow('เทียบปีก่อน', fc.fc, fc.prev)] : [])}
+          ${Y < S.lastFull.slice(0, 4) && S.months.includes(Y + '-12') ? kpi(`รายได้ทั้งปี ${+Y + 543}`, mm(all(monthsBetween(Y + '-01', Y + '-12')).net), 'ล้านบาท', `รายได้จริงทั้งปี ม.ค.–ธ.ค. ${+Y + 543} (ปีที่ผ่านมาแล้ว ไม่ใช่ประมาณการ)`, S.months.includes(Yp + '-01') ? [cmpRow('เทียบปีก่อน', all(monthsBetween(Y + '-01', Y + '-12')).net, all(monthsBetween(Yp + '-01', Yp + '-12')).net)] : []) : kpi(`ประมาณการทั้งปี ${+S.lastFull.slice(0, 4) + 543}`, mm(fc.fc), 'ล้านบาท', `${fc.method}`, fc.prev ? [cmpRow('เทียบปีก่อน', fc.fc, fc.prev)] : [])}
           ${kpi('ลูกหนี้ค่าน้ำคงค้าง', mm(ar7.total), 'ล้านบาท', `ใบแจ้งหนี้ที่ยังค้างชำระ ณ ${dLabel(S.asof)} · ${int(ar7.n)} ใบ (รวม VAT)`, [['เกินกำหนด', `${mm(ar7.overdue)} (${nf0.format(ar7.total ? ar7.overdue / ar7.total * 100 : 0)}%)`, 'v-bad'], ['เกิน 90 วัน', mm(ar7.b[4]), 'v-bad']], '', { link: ['#collections', 'ดูหน้าการจัดเก็บและลูกหนี้ →'] })}
         </div>
         <div class="row">
@@ -1747,8 +1747,8 @@
             `<ol class="acts">${A.map((a, i) => `<li><span class="no">${i + 1}</span><div><div class="t1">${a.t}</div><div class="im">${a.imp}</div></div><div class="rt"><span class="prio p${a.p}">${prioL(a.p)}</span><span>${a.own}</span></div></li>`).join('')}</ol>`, { w: 1.4, min: 520 })}
           ${card('c-trend', 'แนวโน้ม 3 เดือนล่าสุด', 'เทียบช่วงเดียวกันปีก่อน', 'สาขา (ตำบล) · ประเภทลูกค้า',
             `<div class="trend2"><div class="g"><div class="h">▲ ดีขึ้น</div><div class="x">${better.join(' · ') || '–'}</div></div><div class="b"><div class="h">▼ แย่ลง</div><div class="x">${worse.join(' · ') || '–'}</div></div></div>
-            <p class="small muted" style="margin:10px 0 4px">ไม่รวม กปภ. รายได้ YTD <b class="${xytd.net >= xytdP.net ? 'pos' : 'neg'}">${sgn(xytdP.net ? xytd.net / xytdP.net - 1 : null)}</b> — ธุรกิจหลักยังโต แต่รายได้รวมลดลงเพราะ กปภ. หยุดซื้อ${lastPwa ? `หลัง ${mLabel(lastPwa)}` : ''}</p>
-            <p class="small muted" style="margin:0 0 8px">ประมาณการทั้งปี ${mm(fc.fc)} ล้านบาท = ${fc.method}</p>
+            <p class="small muted" style="margin:10px 0 4px">ไม่รวม กปภ. รายได้ YTD <b class="${xytd.net >= xytdP.net ? 'pos' : 'neg'}">${sgn(xytdP.net ? xytd.net / xytdP.net - 1 : null)}</b>${lastPwa && lastPwa < M && xytd.net >= xytdP.net && ytd.net < ytdP.net ? ` — ธุรกิจหลักยังโต แต่รายได้รวมลดลงเพราะ กปภ. หยุดซื้อหลัง ${mLabel(lastPwa)}` : ''}</p>
+            <p class="small muted" style="margin:0 0 8px">ประมาณการทั้งปี ${+S.lastFull.slice(0, 4) + 543} ${mm(fc.fc)} ล้านบาท = ${fc.method}</p>
             <a class="small" href="#revenue">ดูรายละเอียดในหน้า รายได้ตามกลุ่มลูกค้า →</a>`, { w: 1, min: 380 })}
         </div>
         <div class="row">${ceoCards(M)}</div>
