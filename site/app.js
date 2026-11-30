@@ -39,6 +39,10 @@
   const TANK_SHIFT = ['2024-12', '2025-01'];
   const TANK_TXT = 'หอถัง อบต. (T2.3): ธ.ค. 67 ไม่มียอด เพราะจดมาตรและออกบิลข้ามเดือน — บิลน้ำ ธ.ค. 67 ออกวันที่ 3 ม.ค. 68 (INT68010001–009 · 33,671 ลบ.ม. · 168,355 บาท) ยอด ม.ค. 68 จึงมี 2 รอบบิล · นับตามวันที่ออกบิลให้ตรงกับ WMS';
   const tankHit = (ms) => ms.some((m) => TANK_SHIFT.includes(m));
+  // พ.ค. 66: ข้อมูลระบบเดิมเสียหาย กู้คืนบิลได้บางส่วน (2,196 จาก ~2,600 ใบ/เดือน) — แจ้งโดยคุณวิชาญ 30/11/69
+  const LOSS_M = '2023-05';
+  const LOSS_TXT = 'พ.ค. 66 ข้อมูลไม่ครบ — ข้อมูลระบบเดิมเสียหาย กู้คืนบิลได้บางส่วน (2,196 จากปกติราว 2,600 ใบ/เดือน) ยอดเดือนนี้และการเปรียบเทียบกับเดือนนี้ต่ำกว่าความจริง';
+  const lossHit = (ms) => ms.includes(LOSS_M);
   const TY_NAME = { T1: 'T1', T2: 'T2', 'T2.1': 'T2.1 ตำรวจภูธรภาค 8', 'T2.2': 'T2.2 กปภ.', 'T2.3': 'T2.3 อบต. (หอถังสูง)', T3: 'T3', 'T3.1': 'T3.1 ทอท.', 'ชั่วคราว-ไม้ขาว': 'ชั่วคราว', '?': 'ไม่ระบุ/รอตรวจสอบ' };
   // qr = ลูกค้าสแกน QR บนใบแจ้งหนี้ จ่ายผ่านแอปธนาคาร (ระบบบันทึกใบเสร็จเอง) · ยืนยัน 11/11/69
   const CH_NAME = { qr: 'สแกน QR (แอปธนาคาร)', epay: 'E-Payment', transfer: 'โอน', direct: 'ชำระตรง (พนักงานบันทึก)', cash: 'เงินสด', cheque: 'เช็ค', scan: 'สแกน QR', zero: 'ไม่มีการชำระ (ยอด 0)', '?': 'ไม่ระบุ' };
@@ -1106,6 +1110,11 @@
         ${card('c-ds-src', 'แหล่งข้อมูล', 'วันที่ดึง ช่วงข้อมูล และสิ่งที่ใช้แต่ละแหล่ง', '', table([{ h: 'แหล่ง', f: (r) => `<b>${esc(r[0])}</b><br><span class="small">${esc(r[1])}</span>` }, { h: 'ดึงข้อมูล', nw: 1, k: 2 }, { h: 'ช่วงข้อมูล', nw: 1, k: 3 }, { h: 'สถานะ', nw: 1, f: (r) => r[4] }, { h: 'ใช้ทำอะไร', f: (r) => esc(r[5]) }], src), { csv: 1 })}
         ${card('c-ds-kpi', 'สถานะ KPI สำหรับผู้บริหาร', 'ใช้ได้ = มาจากข้อมูลจริงและตรวจแล้ว · รอยืนยัน = มีข้อมูลแต่ต้องให้เจ้าของข้อมูลยืนยัน · รอข้อมูล = ยังไม่มีแหล่ง', '', table([{ h: 'KPI', f: (r) => `<b>${esc(r[0])}</b>` }, { h: 'แหล่งหลัก', k: 1 }, { h: 'สถานะ', nw: 1, f: (r) => r[2] }, { h: 'หมายเหตุ', f: (r) => esc(r[3]) }], K), { csv: 1 })}
         ${card('c-ds-br', 'การจัดการสาขา', 'ปัจจุบันเปิดให้บริการ 2 สาขา: ไม้ขาว และ สาคู', '', table([{ h: 'รายการ', f: (r) => `<b>${esc(r[0])}</b>` }, { h: 'ใน dashboard', nw: 1, k: 1 }, { h: 'รายละเอียด', f: (r) => esc(r[2]) }], brNote), { csv: 1 })}
+        ${card('c-ds-hist', 'ข้อจำกัดของข้อมูลย้อนหลัง', 'เดือนที่ตัวเลขต้องอ่านประกอบหมายเหตุ · ตัวเลขใน dashboard ตรงกับ WMS ไม่ได้ปรับแก้', '', table([{ h: 'เดือน', nw: 1, f: (r) => `<b>${esc(r[0])}</b>` }, { h: 'รายละเอียด', f: (r) => esc(r[1]) }], [
+          ['เริ่มข้อมูล', `${S.months.length ? mLabel(S.months[0]) : '–'} — ข้อมูลก่อน ม.ค. 66 ใน WMS ไม่ครบปี (นำเข้าจากระบบเดิมเริ่ม พ.ค. 65 และมีแถวซ้ำช่วงแรก) จึงไม่นำมาแสดง`],
+          ['พ.ค. 66', LOSS_TXT],
+          ['ธ.ค. 67 / ม.ค. 68', TANK_TXT],
+        ]))}
       </div>`;
   }
 
@@ -1221,7 +1230,7 @@
         ${kpi('เป้ารายได้', 'ยังไม่กำหนดเป้า', '', 'ไม่มีข้อมูลเป้าในระบบ — จึงไม่แสดง % เทียบเป้า', '', 'target')}
       </div>
       <div class="grid g3" style="margin-top:16px">
-        ${card('c-trend', 'รายได้สุทธิรายเดือนแยกสาขา (ล้านบาท)', 'แท่ง = เดือนในช่วงที่เลือก · เส้น = เดือนเดียวกันปีก่อน (ทุกสาขาที่เลือกรวมกัน)', APPLY_SALES, '<div class="chart tall" id="ch-trend"></div>', { cls: 'span2', table: 1, foot: okTy('T2.3') && tankHit(monthsBetween(addM(from, -12), to)) ? `<span class="snap-note">⚠ ${esc(TANK_TXT)}</span>` : '' })}
+        ${card('c-trend', 'รายได้สุทธิรายเดือนแยกสาขา (ล้านบาท)', 'แท่ง = เดือนในช่วงที่เลือก · เส้น = เดือนเดียวกันปีก่อน (ทุกสาขาที่เลือกรวมกัน)', APPLY_SALES, '<div class="chart tall" id="ch-trend"></div>', { cls: 'span2', table: 1, foot: [lossHit(monthsBetween(addM(from, -12), to)) && LOSS_TXT, okTy('T2.3') && tankHit(monthsBetween(addM(from, -12), to)) && TANK_TXT].filter(Boolean).map((t) => `<span class="snap-note">⚠ ${esc(t)}</span>`).join('<br>') })}
         ${card('c-issues', 'ประเด็นที่ควรติดตาม', 'คัดจากข้อมูลจริงตามเกณฑ์ที่ระบุในแต่ละข้อ', 'สาขา (บางข้อ)', `<ul class="issues">${issues().map((x) => `<li><span class="ic ${x.lvl}" aria-hidden="true">${x.lvl === 'bad' ? '!' : x.lvl === 'warn' ? '⚠' : 'i'}</span><div><b>${x.t}</b><br><span class="small">${x.d}</span></div></li>`).join('')}</ul>`)}
       </div>
       <div class="grid g2" style="margin-top:16px">
@@ -1239,7 +1248,7 @@
     const prevLine = { name: 'ปีก่อน (เดือนเดียวกัน)', type: 'line', noPulse: true, symbolSize: 7, lineStyle: { width: 2, type: 'dashed', color: C.text2 }, itemStyle: { color: C.text2 },
       data: months.map((m) => { const pm = addM(m, -12); return pm >= S.months[0] ? round2(sum(S.sales.filter((r) => r.m === pm && okBr(r.br) && okTy(r.ty)), (r) => r.net)) : null; }) };
     const all = series.concat([prevLine]);
-    chart($('ch-trend'), { xAxis: catAxis(months.map((m) => mLabel(m) + (S.pwaMissing.includes(m) || (m === TANK_SHIFT[0] && okTy('T2.3')) ? ' ⚠' : ''))), yAxis: valAxis(), series: all, tooltip: { ...chartTT(), formatter: ttMoney() } });
+    chart($('ch-trend'), { xAxis: catAxis(months.map((m) => mLabel(m) + (S.pwaMissing.includes(m) || m === LOSS_M || (m === TANK_SHIFT[0] && okTy('T2.3')) ? ' ⚠' : ''))), yAxis: valAxis(), series: all, tooltip: { ...chartTT(), formatter: ttMoney() } });
     chartTable('c-trend', months.map(mLabel), all.map((s) => ({ name: s.name, data: s.data })));
     arChart('ch-arov', 'c-arov', ar);
     custChart('ch-custov', 'c-custov', from, to);
@@ -2005,7 +2014,7 @@
         ${kpi('รายได้ต่อราย/เดือน (ลูกค้าทั่วไป)', int(cmGen1 ? g1.net / cmGen1 : 0), 'บาท', 'รายได้ลูกค้าทั่วไป ÷ จำนวนบิลรายเดือน', [cmpRow('YoY', cmGen1 ? g1.net / cmGen1 : 0, g0.cm ? g0.net / g0.cm : 0), ['ลูกค้าทั่วไป', int(g1.cust) + ' ราย', 'v-mute']])}
       </div>
       <div class="row">
-        ${card('c-rev', `รายได้แยกกลุ่มลูกค้า ${per}`, 'ล้านบาท ไม่รวม VAT · หักส่วนลดและใบลดหนี้แล้ว · บาท/ลบ.ม. = รายได้ค่าน้ำ+บริการ ÷ ลบ.ม. ที่ออกใบแจ้งหนี้ · ต่อราย = รายได้ ÷ จำนวนบิลรายเดือน · หน่วยน้ำลูกค้าสัญญาก่อน มี.ค. 69 จากไฟล์ตรวจเทียบ Pay2Head', 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า', tbl, { csv: 1, csvLabel: 'CSV (บาทเต็ม)' })}
+        ${card('c-rev', `รายได้แยกกลุ่มลูกค้า ${per}`, 'ล้านบาท ไม่รวม VAT · หักส่วนลดและใบลดหนี้แล้ว · บาท/ลบ.ม. = รายได้ค่าน้ำ+บริการ ÷ ลบ.ม. ที่ออกใบแจ้งหนี้ · ต่อราย = รายได้ ÷ จำนวนบิลรายเดือน · หน่วยน้ำลูกค้าสัญญาก่อน มี.ค. 69 จากไฟล์ตรวจเทียบ Pay2Head', 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า', tbl, { csv: 1, csvLabel: 'CSV (บาทเต็ม)', foot: lossHit(monthsBetween(W[2].slice(0, 7), W[1].slice(0, 7))) ? `<span class="snap-note">⚠ ${esc(LOSS_TXT)}</span>` : '' })}
       </div>
       <div class="row">
         ${card('c-revbar', `รายได้แยกกลุ่ม ${L0} เทียบ ${L1}`, `ล้านบาท · ${per}`, 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า', '<div class="chart" id="ch-revbar" style="height:380px"></div>', { table: 1, min: 520 })}

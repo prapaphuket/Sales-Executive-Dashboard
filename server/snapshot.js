@@ -8,9 +8,11 @@ const { Pool } = require('pg');
 const ROOT = path.join(__dirname, '..');
 const asof = process.argv[2] || new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 if (!/^\d{4}-\d{2}-\d{2}$/.test(asof)) { console.error('วันที่ต้องเป็นรูปแบบ YYYY-MM-DD'); process.exit(1); }
-const months = Number(process.env.HISTORY_MONTHS || 24);
+// วันเริ่มข้อมูล: ค่าเริ่มต้น 1 ม.ค. 2566 (ข้อมูลก่อนหน้านี้ใน WMS ไม่ครบปี) · เปลี่ยนได้ด้วย HISTORY_START=YYYY-MM-DD หรือ HISTORY_MONTHS=จำนวนเดือน
 const d = new Date(asof + 'T00:00:00Z');
-const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, 1)).toISOString().slice(0, 10);
+const start = process.env.HISTORY_START
+  || (process.env.HISTORY_MONTHS ? new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - Number(process.env.HISTORY_MONTHS), 1)).toISOString().slice(0, 10) : '2023-01-01');
+if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) { console.error('HISTORY_START ต้องเป็นรูปแบบ YYYY-MM-DD'); process.exit(1); }
 
 const pool = new Pool({
   host: process.env.PGHOST, port: Number(process.env.PGPORT || 5432), database: process.env.PGDATABASE,
