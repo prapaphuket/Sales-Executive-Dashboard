@@ -1146,6 +1146,10 @@
     const meta = PAGE_META[S.page] || PAGE_META.snapshot;
     document.querySelectorAll('#filters [data-f]').forEach((l) => { l.hidden = !meta.f.includes(l.dataset.f); });
     $('f-to-l').textContent = meta.toL || 'ถึงเดือน';
+    // หน้า Executive ต้องมีข้อมูลปีก่อนเพื่อเทียบ YoY → ซ่อนเดือนที่ไม่มี 12 เดือนก่อนหน้า (หน้าอื่นเลือกได้ทุกเดือน)
+    const snapOk = (m) => S.months.includes(addM(m, -12));
+    [...$('f-to').options].forEach((o) => { const off = S.page === 'snapshot' && !snapOk(o.value); o.hidden = off; o.disabled = off; });
+    $('f-to').value = S.f.to;
     document.querySelector('.pf-links').hidden = !meta.f.length;
     $('head-tools').innerHTML = '';
     setTitle(meta.t);
@@ -1654,12 +1658,16 @@
     // เดือนรายงาน = ตัวกรอง 'เดือนรายงาน' (ค่าเริ่มต้น = เดือนเต็มล่าสุด; เดือนที่ยังไม่ครบใช้เดือนเต็มล่าสุดแทน)
     const M = S.f.to && S.f.to !== S.partialMonth && S.months.includes(addM(S.f.to, -12)) ? S.f.to : S.lastFull, Mp = addM(M, -1), My = addM(M, -12), Y = M.slice(0, 4), Yp = String(+Y - 1);
     const ytdMs = monthsBetween(Y + '-01', M), ytdPs = monthsBetween(Yp + '-01', My);
+    if ($('f-to').value !== M) $('f-to').value = M; // เดือนที่เลือกไม่มีปีก่อน/ยังไม่ครบเดือน → แสดงเดือนที่ใช้จริง
     const all = (ms) => sumM(ms, null);
     const exP = (ms) => { const a = all(ms), p = sumM(ms, ['T2.2']); return { net: a.net - p.net, units: a.units - p.units, pnet: a.pnet - p.pnet }; };
     const cur = all([M]), prv = all([Mp]), ly = all([My]), ytd = all(ytdMs), ytdP = all(ytdPs);
     const xc = exP([M]), xp = exP([Mp]), xy = exP([My]), xytd = exP(ytdMs), xytdP = exP(ytdPs);
     const pu = (a) => (a.units ? a.pnet / a.units : null);
     const fc = forecastYear();
+    // ตัวหาร "สัดส่วน" = ทุกประเภทลูกค้า (ไม่ขึ้นกับตัวกรองประเภท) — กันสัดส่วนเกิน 100% เมื่อกรองประเภท
+    const allTys = [...new Set(S.sales.map((r) => r.ty))];
+    const shareD = S.f.ty ? { cur: sumM([M], allTys).net, ytd: sumM(ytdMs, allTys).net } : { cur: cur.net, ytd: ytd.net };
     const mtd = S.partialMonth ? all([S.partialMonth]) : null;
     const trendMs = monthsBetween(Yp + '-01', M);
     const t3 = (tys) => ({ l3: sumM(monthsBetween(addM(M, -2), M), tys).net, l3y: sumM(monthsBetween(addM(My, -2), My), tys).net });
@@ -1687,7 +1695,7 @@
     const mm = (v) => nf2.format(v / 1e6);
     const snapRow = (r) => `            <tr class="${r.g.cls || ''}"><td>${esc(r.g.name)}${r.g.k === 'HT' && morganMissing() ? ` <small class="note-w" title="${esc(MORGAN_TXT)}">⚠ ไม่รวม ม.มอร์แกน</small>` : ''}${r.g.k === 'HT' && tankHit([M, Mp, My].concat(ytdMs, ytdPs)) ? `<br><small class="note-w" title="${esc(TANK_TXT)}">⚠ บิล ธ.ค. 67 ออก 3 ม.ค. 68</small>` : ''}${r.g.k === 'PWA' && lastPwa && lastPwa < M ? `<br><small class="neg">บิลสุดท้าย ${mLabel(lastPwa)}</small>` : ''}</td><td class="n"><b>${mm(r.c.net)}</b></td><td class="n">${cmpCellV(r.c.net, r.p.net)}</td><td class="n">${cmpCellV(r.c.net, r.y.net)}</td>
             <td class="n">${r.c.units ? nf2.format(r.c.pnet / r.c.units) : '–'} <small class="muted">(${r.y.units ? nf2.format(r.y.pnet / r.y.units) : '–'})</small></td>
-            <td class="n">${mm(r.a.net)}</td><td class="n">${cmpCellV(r.a.net, r.b.net)}</td><td class="n">${pct(ytd.net ? r.a.net / ytd.net : null)}</td>
+            <td class="n">${mm(r.a.net)}</td><td class="n">${cmpCellV(r.a.net, r.b.net)}</td><td class="n">${pct(shareD.ytd ? r.a.net / shareD.ytd : null)}</td>
             <td class="n">${r.g.cat === 'g' && r.c.cust ? int(r.c.net / r.c.cust) + ` <small class="muted">(${r.y.cust ? int(r.y.net / r.y.cust) : '–'})</small>` : '–'}</td>
             <td class="sp-cell">${spark(r.sp)}</td><td>${verdict(r.tr.l3, r.tr.l3y)}</td></tr>`;
     const ar7 = arAgg();
@@ -1704,7 +1712,7 @@
         ${ph(`Executive Snapshot · รายได้ประจำเดือน ${mLong(M)}`, 'บริษัท ไฮโดรเอ็นเตอร์ไพร์ส แอนด์ อะควอดีซายน์ จำกัด · ' + scope, `ข้อมูล ณ ${dLabel(S.asof)}<br>${S.cfg.mode === 'live' ? 'LIVE' : 'SNAPSHOT'} · ดึง ${S.fetched ? dLabel(S.fetched.slice(0, 10)) : '–'}`)}
         <div class="kpis k7">
           ${kpi(`รายได้ ${mLabel(M)}`, mm(cur.net), 'ล้านบาท', 'รายได้ทุกกลุ่มลูกค้า ไม่รวม VAT', [cmpRow('MoM', cur.net, prv.net), cmpRow('YoY', cur.net, ly.net)], 'target')}
-          ${kpi(`ลูกค้าทั่วไป ${mLabel(M)}`, mm(subG.c.net), 'ล้านบาท', `T1–T3 และ อบต.ไม้ขาว (หอถังสูง) · ${pct(cur.net ? subG.c.net / cur.net : null)} ของรายได้`, [cmpRow('MoM', subG.c.net, subG.p.net), cmpRow('YoY', subG.c.net, subG.y.net)])}
+          ${kpi(`ลูกค้าทั่วไป ${mLabel(M)}`, mm(subG.c.net), 'ล้านบาท', `T1–T3 และ อบต.ไม้ขาว (หอถังสูง) · ${pct(shareD.cur ? subG.c.net / shareD.cur : null)} ของรายได้`, [cmpRow('MoM', subG.c.net, subG.p.net), cmpRow('YoY', subG.c.net, subG.y.net)])}
           ${kpi(`ปริมาณน้ำ ${mLabel(M)}`, int(cur.units), 'ลบ.ม.', 'ปริมาณน้ำที่ออกใบแจ้งหนี้ในเดือน', [cmpRow('MoM', cur.units, prv.units), cmpRow('YoY', cur.units, ly.units)])}
           ${kpi('ราคาเฉลี่ยต่อหน่วย', nf2.format(pu(cur) || 0), 'บาท/ลบ.ม.', 'รายได้ค่าน้ำ+บริการ ÷ ลบ.ม. ที่ออกบิล · เปลี่ยนตามสัดส่วนลูกค้า (mix)', [cmpRow('MoM', pu(cur), pu(prv)), cmpRow('YoY', pu(cur), pu(ly))])}
           ${kpi(`YTD ม.ค.–${TH_M[+M.slice(5) - 1]}`, mm(ytd.net), 'ล้านบาท', 'รายได้สะสมตั้งแต่ต้นปี เทียบช่วงเดียวกันปีก่อน', [cmpRow('YoY', ytd.net, ytdP.net), cmpRow('ไม่รวม กปภ.', xytd.net, xytdP.net)])}
