@@ -1240,7 +1240,7 @@
         ${kpi('เป้ารายได้', 'ยังไม่กำหนดเป้า', '', 'ไม่มีข้อมูลเป้าในระบบ — จึงไม่แสดง % เทียบเป้า', '', 'target')}
       </div>
       <div class="grid g3" style="margin-top:16px">
-        ${card('c-trend', 'รายได้สุทธิรายเดือนแยกสาขา (ล้านบาท)', 'แท่ง = เดือนในช่วงที่เลือก · เส้น = เดือนเดียวกันปีก่อน (ทุกสาขาที่เลือกรวมกัน)', APPLY_SALES, '<div class="chart tall" id="ch-trend"></div>', { cls: 'span2', table: 1, foot: [lossHit(monthsBetween(addM(from, -12), to)) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(monthsBetween(addM(from, -12), to)).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="snap-note">⚠ ${esc(t)}</span>`).join('<br>') })}
+        ${card('c-trend', 'รายได้สุทธิรายเดือนแยกสาขา (ล้านบาท)', 'แท่ง = เดือนในช่วงที่เลือก · เส้น = เดือนเดียวกันปีก่อน (ทุกสาขาที่เลือกรวมกัน)', APPLY_SALES, '<div class="chart tall" id="ch-trend"></div>', { cls: 'span2', table: 1, foot: [lossHit(monthsBetween(addM(from, -12), to)) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(monthsBetween(addM(from, -12), to)).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="warn-line">⚠ ${esc(t)}</span>`).join('') })}
         ${card('c-issues', 'ประเด็นที่ควรติดตาม', 'คัดจากข้อมูลจริงตามเกณฑ์ที่ระบุในแต่ละข้อ', 'สาขา (บางข้อ)', `<ul class="issues">${issues().map((x) => `<li><span class="ic ${x.lvl}" aria-hidden="true">${x.lvl === 'bad' ? '!' : x.lvl === 'warn' ? '⚠' : 'i'}</span><div><b>${x.t}</b><br><span class="small">${x.d}</span></div></li>`).join('')}</ul>`)}
       </div>
       <div class="grid g2" style="margin-top:16px">
@@ -1333,8 +1333,8 @@
         ${tile('รายได้สุทธิ (ไม่รวม VAT)', cur.net, `${int(cur.docs)} เอกสาร`, 'target')}
       </section>
       <div class="row">
-        ${card('c-comp', 'รายได้สุทธิรายเดือน ตามประเภทรายได้', 'ล้านบาท · ใบลดหนี้และส่วนลดแสดงเป็นค่าติดลบใต้เส้น 0', APPLY_SALES, '<div class="chart" id="ch-comp"></div>', { table: 1, min: 520, foot: [lossHit(months) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(months).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="snap-note">⚠ ${esc(t)}</span>`).join('<br>') })}
-        ${card('c-units', 'ปริมาณน้ำที่ออกใบแจ้งหนี้', 'พัน ลบ.ม. · ปริมาณขาย + ปริมาณน้ำฟรี · ลูกค้ารายใหญ่ระบบเดิม (ก่อน มี.ค. 69) ไม่มีข้อมูลหน่วย', APPLY_SALES, '<div class="chart" id="ch-units"></div>', { table: 1, min: 520, foot: [lossHit(months) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(months).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="snap-note">⚠ ${esc(t)}</span>`).join('<br>') })}
+        ${card('c-comp', 'รายได้สุทธิรายเดือน ตามประเภทรายได้', 'ล้านบาท · ใบลดหนี้และส่วนลดแสดงเป็นค่าติดลบใต้เส้น 0', APPLY_SALES, '<div class="chart" id="ch-comp"></div>', { table: 1, min: 520, foot: [lossHit(months) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(months).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="warn-line">⚠ ${esc(t)}</span>`).join('') })}
+        ${card('c-units', 'ปริมาณน้ำที่ออกใบแจ้งหนี้', 'พัน ลบ.ม. · ปริมาณขาย + ปริมาณน้ำฟรี · ลูกค้ารายใหญ่ระบบเดิม (ก่อน มี.ค. 69) ไม่มีข้อมูลหน่วย', APPLY_SALES, '<div class="chart" id="ch-units"></div>', { table: 1, min: 520, foot: [lossHit(months) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(months).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="warn-line">⚠ ${esc(t)}</span>`).join('') })}
       </div>
       <div class="row">
         ${card('c-type', 'รายได้สุทธิตามประเภทลูกค้า', 'ล้านบาท · ประเภทตามทะเบียนผู้ใช้น้ำปัจจุบัน', 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า', '<div id="t-type"></div>', { csv: 1, min: 560 })}
@@ -2028,7 +2028,7 @@
         ${kpi('รายได้ต่อราย/เดือน (ลูกค้าทั่วไป)', int(cmGen1 ? g1.net / cmGen1 : 0), 'บาท', 'รายได้ลูกค้าทั่วไป ÷ จำนวนบิลรายเดือน', [cmpRow('YoY', cmGen1 ? g1.net / cmGen1 : 0, g0.cm ? g0.net / g0.cm : 0), ['ลูกค้าทั่วไป', int(g1.cust) + ' ราย', 'v-mute']])}
       </div>
       <div class="row">
-        ${card('c-rev', `รายได้แยกกลุ่มลูกค้า ${per}`, 'ล้านบาท ไม่รวม VAT · หักส่วนลดและใบลดหนี้แล้ว · บาท/ลบ.ม. = รายได้ค่าน้ำ+บริการ ÷ ลบ.ม. ที่ออกใบแจ้งหนี้ · ต่อราย = รายได้ ÷ จำนวนบิลรายเดือน · หน่วยน้ำลูกค้าสัญญาก่อน มี.ค. 69 จากไฟล์ตรวจเทียบ Pay2Head', 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า', tbl, { csv: 1, csvLabel: 'CSV (บาทเต็ม)', foot: lossHit(monthsBetween(W[2].slice(0, 7), W[1].slice(0, 7))) ? `<span class="snap-note">⚠ ${esc(LOSS_TXT)}</span>` : '' })}
+        ${card('c-rev', `รายได้แยกกลุ่มลูกค้า ${per}`, 'ล้านบาท ไม่รวม VAT · หักส่วนลดและใบลดหนี้แล้ว · บาท/ลบ.ม. = รายได้ค่าน้ำ+บริการ ÷ ลบ.ม. ที่ออกใบแจ้งหนี้ · ต่อราย = รายได้ ÷ จำนวนบิลรายเดือน · หน่วยน้ำลูกค้าสัญญาก่อน มี.ค. 69 จากไฟล์ตรวจเทียบ Pay2Head', 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า', tbl, { csv: 1, csvLabel: 'CSV (บาทเต็ม)', foot: lossHit(monthsBetween(W[2].slice(0, 7), W[1].slice(0, 7))) ? `<span class="warn-line">⚠ ${esc(LOSS_TXT)}</span>` : '' })}
       </div>
       <div class="row">
         ${card('c-revbar', `รายได้แยกกลุ่ม ${L0} เทียบ ${L1}`, `ล้านบาท · ${per}`, 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า', '<div class="chart" id="ch-revbar" style="height:380px"></div>', { table: 1, min: 520 })}
