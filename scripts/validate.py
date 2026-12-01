@@ -9,7 +9,8 @@ def chk(name, a, b, tol=0.05, note=''):
     ok_all &= ok
     out.append(f"| {'✅' if ok else '❌'} | {name} | {a:,.2f} | {b:,.2f} | {a-b:,.2f} | {note} |")
 out.append('# ผลการตรวจสอบตัวเลข (Validation)\n')
-out.append('ข้อมูล: snapshot วันอ้างอิง 2026-11-03 (ช่วง 2024-11-01 ถึง 2026-11-03) · สคริปต์ `scripts/validate.py`\n')
+_snap = D('_snapshot')
+out.append(f"ข้อมูล: snapshot วันอ้างอิง {_snap['asof']} (ช่วง {_snap['start']} ถึง {_snap['asof']}) · สคริปต์ `scripts/validate.py`\n")
 out.append('| ผล | รายการตรวจ | ค่า A | ค่า B | ส่วนต่าง | หมายเหตุ |\n|---|---|---:|---:|---:|---|')
 s = D('sales_cube'); sr = R(s)
 tot = sum(r['net'] for r in sr)
@@ -21,10 +22,11 @@ for k in ['br', 'ty', 'src']:
     chk(f'ยอดขาย: ผลรวมตาม {k} = ยอดรวม', sum(g.values()), tot, 0.01)
 chk('หน่วยน้ำ: ผลรวมแถว vs SQL', sum(r['units'] or 0 for r in sr), s['check']['units'], 0.5 * len(sr) ** 0.5 + 1, 'ใบนำเข้า Pay2Head มีหน่วยทศนิยม .5 — ปัดรายแถว')
 sep = [r for r in sr if r['m'] == '2026-09' and r['src'] == 'W']
-chk('ก.ย. 69 หน่วยน้ำ (ใบแจ้งหนี้ค่าน้ำ) vs ผลตรวจรับงวด 3', sum(r['units'] for r in sep), 227085, 0, 'ตรงกับรายงานมาตรฐาน')
+# หอถัง ม.5 (AR00C-03022) คีย์ย้อนหลัง 1 ธ.ค. 69 — บิล ก.ย. 69 BL2609300156 6,995 ลบ.ม. / 37,423.25 บาท ไม่อยู่ในผลตรวจรับงวด 3
+chk('ก.ย. 69 หน่วยน้ำ (ใบแจ้งหนี้ค่าน้ำ) vs ผลตรวจรับงวด 3 + หอถัง ม.5 คีย์ย้อนหลัง', sum(r['units'] for r in sep), 227085 + 6995, 0, 'งวด 3 = 227,085 + BL2609300156 6,995')
 inc = sum(r['net'] + r['vat'] for r in sep)
 disc = sum(r['disc'] for r in sep)
-chk('ก.ย. 69 ยอดรวม VAT (net+vat) vs ยอดใบแจ้งหนี้ตามรายงาน', inc, 4465411.00, 1000, f'ต่างเพราะ WMS-307: ส่วนลดในใบแจ้งหนี้รวม VAT แต่ VAT ไม่ถูกลด (ส่วนลดไม่รวม VAT ก.ย. = {disc:,.2f})')
+chk('ก.ย. 69 ยอดรวม VAT (net+vat) vs ยอดใบแจ้งหนี้ตามรายงาน + หอถัง ม.5 คีย์ย้อนหลัง', inc, 4465411.00 + 37423.25, 1000, f'ต่างเพราะ WMS-307: ส่วนลดในใบแจ้งหนี้รวม VAT แต่ VAT ไม่ถูกลด (ส่วนลดไม่รวม VAT ก.ย. = {disc:,.2f})')
 dm = D('moo_monthly')
 wnet = sum(r['net'] for r in sr if r['src'] == 'W')
 chk('ยอดค่าน้ำตามหมู่ = ยอดใบแจ้งหนี้ค่าน้ำ (W)', sum(r[5] for r in dm['rows']), wnet, 0.5)
