@@ -18,7 +18,7 @@ w as (
          sum(case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0
                   else i.discount * (i.sum + i.sum_service) / i.total_before_discount end) disc,
          sum(i.water_unit) units,
-         sum(case when i.discount_config ->> 'discount_type' = 'free_units'
+         sum(case when i.discount_config ->> 'discount_type' = 'free_units' and coalesce(i.discount, 0) > 0  -- นับน้ำฟรีเฉพาะใบที่มีส่วนลดจริง (ใบระบบเดิม/หอถังมีค่า config ติดมาแต่ไม่ได้ลด)
                   then least(i.water_unit, (i.discount_config ->> 'discount_value')::numeric) else 0 end) free_units,
          sum(i.vat) vat_doc
   from inv i left join cw on cw.id = i.customer_water_id

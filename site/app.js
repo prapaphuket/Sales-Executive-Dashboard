@@ -36,9 +36,14 @@
   const morganMissing = () => !(S.cm || []).some((r) => r.reg === MORGAN && r.u.some((v) => typeof v === 'number' && v > 0));
   const MORGAN_TXT = 'ยังไม่รวมหมู่บ้านมอร์แกน (AR00C-03022) — ใช้น้ำจริง จดหน่วยไว้นอกระบบ ยังไม่ได้ลงใน WMS';
   // หอถัง อบต. (T2.3): บิลน้ำ ธ.ค. 67 ออกวันที่ 3 ม.ค. 68 (INT68010001–009) — นับตามวันที่ออกบิลให้ตรงกับ WMS ไม่ย้ายเดือน (ฝ่ายกลยุทธ์ 30/11/69)
-  const TANK_SHIFT = ['2024-12', '2025-01'];
-  const TANK_TXT = 'หอถัง อบต. (T2.3): ธ.ค. 67 ไม่มียอด เพราะจดมาตรและออกบิลข้ามเดือน — บิลน้ำ ธ.ค. 67 ออกวันที่ 3 ม.ค. 68 (INT68010001–009 · 33,671 ลบ.ม. · 168,355 บาท) ยอด ม.ค. 68 จึงมี 2 รอบบิล · นับตามวันที่ออกบิลให้ตรงกับ WMS';
-  const tankHit = (ms) => ms.some((m) => TANK_SHIFT.includes(m));
+  // หอถังออกบิลข้ามเดือน — นับตามวันที่ออกบิลให้ตรงกับ WMS ไม่ย้ายเดือน (ฝ่ายกลยุทธ์ 30/11/69)
+  const TANK_NOTES = [
+    { mark: '2023-10', ms: ['2023-10', '2023-11', '2023-12'], short: 'บิล ต.ค. 66 ออก พ.ย. 66', txt: 'หอถัง อบต. (T2.3): ต.ค. 66 ไม่มียอด เพราะจดมาตรและออกบิลข้ามเดือน — บิลน้ำ ต.ค. 66 ออกต้น พ.ย. 66 (INT66110001–003 · 27,024 ลบ.ม. · 135,120 บาท) และ ธ.ค. 66 มี 2 รอบบิล (INT66120001–003 และ INT66120017–019) · นับตามวันที่ออกบิลให้ตรงกับ WMS' },
+    { mark: '2024-12', ms: ['2024-12', '2025-01'], short: 'บิล ธ.ค. 67 ออก ม.ค. 68', txt: 'หอถัง อบต. (T2.3): ธ.ค. 67 ไม่มียอด เพราะจดมาตรและออกบิลข้ามเดือน — บิลน้ำ ธ.ค. 67 ออกวันที่ 3 ม.ค. 68 (INT68010001–009 · 33,671 ลบ.ม. · 168,355 บาท) ยอด ม.ค. 68 จึงมี 2 รอบบิล · นับตามวันที่ออกบิลให้ตรงกับ WMS' },
+  ];
+  const tankNotes = (ms) => TANK_NOTES.filter((n) => n.ms.some((m) => ms.includes(m)));
+  const tankMark = (m) => TANK_NOTES.some((n) => n.mark === m);
+  const TANK_TXT = TANK_NOTES[1].txt;
   // พ.ค. 66: ข้อมูลระบบเดิมเสียหาย กู้คืนบิลได้บางส่วน (2,196 จาก ~2,600 ใบ/เดือน) — แจ้งโดยคุณวิชาญ 30/11/69
   const LOSS_M = '2023-05';
   const LOSS_TXT = 'พ.ค. 66 ข้อมูลไม่ครบ — ข้อมูลระบบเดิมเสียหาย กู้คืนบิลได้บางส่วน (2,196 จากปกติราว 2,600 ใบ/เดือน) ยอดเดือนนี้และการเปรียบเทียบกับเดือนนี้ต่ำกว่าความจริง';
@@ -1113,7 +1118,8 @@
         ${card('c-ds-hist', 'ข้อจำกัดของข้อมูลย้อนหลัง', 'เดือนที่ตัวเลขต้องอ่านประกอบหมายเหตุ · ตัวเลขใน dashboard ตรงกับ WMS ไม่ได้ปรับแก้', '', table([{ h: 'เดือน', nw: 1, f: (r) => `<b>${esc(r[0])}</b>` }, { h: 'รายละเอียด', f: (r) => esc(r[1]) }], [
           ['เริ่มข้อมูล', `${S.months.length ? mLabel(S.months[0]) : '–'} — ข้อมูลก่อน ม.ค. 66 ใน WMS ไม่ครบปี (นำเข้าจากระบบเดิมเริ่ม พ.ค. 65 และมีแถวซ้ำช่วงแรก) จึงไม่นำมาแสดง`],
           ['พ.ค. 66', LOSS_TXT],
-          ['ธ.ค. 67 / ม.ค. 68', TANK_TXT],
+          ['ต.ค.–ธ.ค. 66', TANK_NOTES[0].txt],
+          ['ธ.ค. 67 / ม.ค. 68', TANK_NOTES[1].txt],
         ]))}
       </div>`;
   }
@@ -1221,7 +1227,7 @@
       <div class="grid g4">
         ${kpi('รายได้สุทธิ (ไม่รวม VAT)', mb(cur.net), 'ล้านบาท', `ค่าน้ำ ${mb(cur.water)} · บริการ ${mb(cur.service)} · งานขาย ${mb(cur.fee)} · ลดหนี้ ${mb(cur.cn)}`,
           cmpPill(cur.net, mom && mom.net, `เทียบ ${pc.n} เดือนก่อนหน้า`, { na: naPartial || (!mom && 'ไม่มีข้อมูลก่อนหน้า'), warn: pwaWarn }) + cmpPill(cur.net, yoy && yoy.net, 'YoY', { na: naPartial || (!yoy && 'ไม่มีข้อมูลปีก่อนในฐานข้อมูลช่วงนี้'), warn: pwaWarn }), 'accent')}
-        ${kpi('ปริมาณน้ำที่ออกใบแจ้งหนี้', int(cur.units), 'ลบ.ม.', `คิดเงิน ${int(cur.units - cur.free)} · ฟรี ${int(cur.free)} ลบ.ม.${cur.legacyNoUnits ? ' · ไม่รวมหน่วยลูกค้ารายใหญ่ระบบเดิม' : ''}`,
+        ${kpi('ปริมาณน้ำที่ออกใบแจ้งหนี้', int(cur.units), 'ลบ.ม.', `ปริมาณขาย ${int(cur.units - cur.free)} · ปริมาณน้ำฟรี ${int(cur.free)} ลบ.ม.${cur.legacyNoUnits ? ' · ไม่รวมหน่วยลูกค้ารายใหญ่ระบบเดิม' : ''}`,
           cmpPill(cur.units, yoy && yoy.units, 'YoY', { na: naPartial || (!yoy && 'ไม่มีข้อมูลปีก่อน') || (cur.legacyNoUnits || (yoy && yoy.legacyNoUnits) ? 'ใบแจ้งหนี้ลูกค้ารายใหญ่ระบบเดิมไม่มีหน่วยน้ำ เทียบปริมาณไม่ได้' : null) }), 'accent')}
         ${kpi('ยอดรับชำระตามใบเสร็จ (รวม VAT)', mb(coll.total), 'ล้านบาท', `ค่าน้ำ ${mb(coll.water)} · งานขาย ${mb(coll.fee)} · เงินประกัน ${mb(coll.bond)} · ภาษีหัก ณ ที่จ่าย ${baht(coll.wht)} บาท`,
           cmpPill(coll.total, collY && collY.total, 'YoY', { na: naPartial || (!collY && 'ไม่มีข้อมูลปีก่อน') }), 'accent')}
@@ -1234,7 +1240,7 @@
         ${kpi('เป้ารายได้', 'ยังไม่กำหนดเป้า', '', 'ไม่มีข้อมูลเป้าในระบบ — จึงไม่แสดง % เทียบเป้า', '', 'target')}
       </div>
       <div class="grid g3" style="margin-top:16px">
-        ${card('c-trend', 'รายได้สุทธิรายเดือนแยกสาขา (ล้านบาท)', 'แท่ง = เดือนในช่วงที่เลือก · เส้น = เดือนเดียวกันปีก่อน (ทุกสาขาที่เลือกรวมกัน)', APPLY_SALES, '<div class="chart tall" id="ch-trend"></div>', { cls: 'span2', table: 1, foot: [lossHit(monthsBetween(addM(from, -12), to)) && LOSS_TXT, okTy('T2.3') && tankHit(monthsBetween(addM(from, -12), to)) && TANK_TXT].filter(Boolean).map((t) => `<span class="snap-note">⚠ ${esc(t)}</span>`).join('<br>') })}
+        ${card('c-trend', 'รายได้สุทธิรายเดือนแยกสาขา (ล้านบาท)', 'แท่ง = เดือนในช่วงที่เลือก · เส้น = เดือนเดียวกันปีก่อน (ทุกสาขาที่เลือกรวมกัน)', APPLY_SALES, '<div class="chart tall" id="ch-trend"></div>', { cls: 'span2', table: 1, foot: [lossHit(monthsBetween(addM(from, -12), to)) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(monthsBetween(addM(from, -12), to)).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="snap-note">⚠ ${esc(t)}</span>`).join('<br>') })}
         ${card('c-issues', 'ประเด็นที่ควรติดตาม', 'คัดจากข้อมูลจริงตามเกณฑ์ที่ระบุในแต่ละข้อ', 'สาขา (บางข้อ)', `<ul class="issues">${issues().map((x) => `<li><span class="ic ${x.lvl}" aria-hidden="true">${x.lvl === 'bad' ? '!' : x.lvl === 'warn' ? '⚠' : 'i'}</span><div><b>${x.t}</b><br><span class="small">${x.d}</span></div></li>`).join('')}</ul>`)}
       </div>
       <div class="grid g2" style="margin-top:16px">
@@ -1252,7 +1258,7 @@
     const prevLine = { name: 'ปีก่อน (เดือนเดียวกัน)', type: 'line', noPulse: true, symbolSize: 7, lineStyle: { width: 2, type: 'dashed', color: C.text2 }, itemStyle: { color: C.text2 },
       data: months.map((m) => { const pm = addM(m, -12); return pm >= S.months[0] ? round2(sum(S.sales.filter((r) => r.m === pm && okBr(r.br) && okTy(r.ty)), (r) => r.net)) : null; }) };
     const all = series.concat([prevLine]);
-    chart($('ch-trend'), { xAxis: catAxis(months.map((m) => mLabel(m) + (S.pwaMissing.includes(m) || m === LOSS_M || (m === TANK_SHIFT[0] && okTy('T2.3')) ? ' ⚠' : ''))), yAxis: valAxis(), series: all, tooltip: { ...chartTT(), formatter: ttMoney() } });
+    chart($('ch-trend'), { xAxis: catAxis(months.map((m) => mLabel(m) + (S.pwaMissing.includes(m) || m === LOSS_M || (tankMark(m) && okTy('T2.3')) ? ' ⚠' : ''))), yAxis: valAxis(), series: all, tooltip: { ...chartTT(), formatter: ttMoney() } });
     chartTable('c-trend', months.map(mLabel), all.map((s) => ({ name: s.name, data: s.data })));
     arChart('ch-arov', 'c-arov', ar);
     custChart('ch-custov', 'c-custov', from, to);
@@ -1327,8 +1333,8 @@
         ${tile('รายได้สุทธิ (ไม่รวม VAT)', cur.net, `${int(cur.docs)} เอกสาร`, 'target')}
       </section>
       <div class="row">
-        ${card('c-comp', 'รายได้สุทธิรายเดือน ตามประเภทรายได้', 'ล้านบาท · ใบลดหนี้และส่วนลดแสดงเป็นค่าติดลบใต้เส้น 0', APPLY_SALES, '<div class="chart" id="ch-comp"></div>', { table: 1, min: 520 })}
-        ${card('c-units', 'ปริมาณน้ำที่ออกใบแจ้งหนี้', 'พัน ลบ.ม. · คิดเงิน + น้ำฟรี · ลูกค้ารายใหญ่ระบบเดิม (ก่อน มี.ค. 69) ไม่มีข้อมูลหน่วย', APPLY_SALES, '<div class="chart" id="ch-units"></div>', { table: 1, min: 520 })}
+        ${card('c-comp', 'รายได้สุทธิรายเดือน ตามประเภทรายได้', 'ล้านบาท · ใบลดหนี้และส่วนลดแสดงเป็นค่าติดลบใต้เส้น 0', APPLY_SALES, '<div class="chart" id="ch-comp"></div>', { table: 1, min: 520, foot: [lossHit(months) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(months).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="snap-note">⚠ ${esc(t)}</span>`).join('<br>') })}
+        ${card('c-units', 'ปริมาณน้ำที่ออกใบแจ้งหนี้', 'พัน ลบ.ม. · ปริมาณขาย + ปริมาณน้ำฟรี · ลูกค้ารายใหญ่ระบบเดิม (ก่อน มี.ค. 69) ไม่มีข้อมูลหน่วย', APPLY_SALES, '<div class="chart" id="ch-units"></div>', { table: 1, min: 520, foot: [lossHit(months) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(months).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="snap-note">⚠ ${esc(t)}</span>`).join('<br>') })}
       </div>
       <div class="row">
         ${card('c-type', 'รายได้สุทธิตามประเภทลูกค้า', 'ล้านบาท · ประเภทตามทะเบียนผู้ใช้น้ำปัจจุบัน', 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า', '<div id="t-type"></div>', { csv: 1, min: 560 })}
@@ -1344,13 +1350,13 @@
       ['ส่วนลด', C.disc, (m) => -salesAgg(m, m).disc],
       ['ใบลดหนี้', C.neutral, (m) => salesAgg(m, m).cn],
     ].map(([name, color, f]) => ({ name, type: 'bar', stack: 'c', barMaxWidth: 34, itemStyle: barStyle(color), data: months.map((m) => round2(f(m))) }));
-    chart($('ch-comp'), { legend: { ...chartLegend(), type: 'scroll' }, xAxis: catAxis(months.map(mLabel)), yAxis: valAxis(), series: comp, tooltip: { ...chartTT(), formatter: ttMoney() } });
+    chart($('ch-comp'), { legend: { ...chartLegend(), type: 'scroll' }, xAxis: catAxis(months.map((m) => mLabel(m) + (m === LOSS_M || (tankMark(m) && okTy('T2.3')) ? ' ⚠' : ''))), yAxis: valAxis(), series: comp, tooltip: { ...chartTT(), formatter: ttMoney() } });
     chartTable('c-comp', months.map(mLabel), comp.map((s) => ({ name: s.name, data: s.data })));
     const us = [
-      { name: 'คิดเงิน', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.navy), data: months.map((m) => { const a = salesAgg(m, m); return a.units - a.free; }) },
-      { name: 'น้ำฟรี', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.sky), data: months.map((m) => salesAgg(m, m).free) },
+      { name: 'ปริมาณขาย', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.navy), data: months.map((m) => { const a = salesAgg(m, m); return a.units - a.free; }) },
+      { name: 'ปริมาณน้ำฟรี', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.sky), data: months.map((m) => salesAgg(m, m).free) },
     ];
-    chart($('ch-units'), { xAxis: catAxis(months.map((m) => mLabel(m) + (salesAgg(m, m).legacyNoUnits ? '*' : ''))), yAxis: valAxis((v) => nf0.format(v / 1000) + 'k'), series: us, tooltip: { ...chartTT(), formatter: ttMoney('u') } });
+    chart($('ch-units'), { xAxis: catAxis(months.map((m) => mLabel(m) + (salesAgg(m, m).legacyNoUnits ? '*' : '') + (m === LOSS_M || (tankMark(m) && okTy('T2.3')) ? ' ⚠' : ''))), yAxis: valAxis((v) => nf0.format(v / 1000) + 'k'), series: us, tooltip: { ...chartTT(), formatter: ttMoney('u') } });
     chartTable('c-units', months.map(mLabel), us.map((s) => ({ name: s.name, data: s.data })), 'u');
 
     // by type
@@ -1693,7 +1699,7 @@
     const A = actionPlan().slice(0, 4);
     const kp = (label, v, unit, cmp, sub, cls = '') => `<div class="sk ${cls}"><div class="sk-l">${label}</div><div class="sk-v">${v}<small>${unit}</small></div>${cmp ? `<div class="sk-c">${cmp}</div>` : ''}${sub ? `<div class="sk-s">${sub}</div>` : ''}</div>`;
     const mm = (v) => nf2.format(v / 1e6);
-    const snapRow = (r) => `            <tr class="${r.g.cls || ''}"><td>${esc(r.g.name)}${r.g.k === 'HT' && morganMissing() ? ` <small class="note-w" title="${esc(MORGAN_TXT)}">⚠ ไม่รวม ม.มอร์แกน</small>` : ''}${r.g.k === 'HT' && tankHit([M, Mp, My].concat(ytdMs, ytdPs)) ? `<br><small class="note-w" title="${esc(TANK_TXT)}">⚠ บิล ธ.ค. 67 ออก 3 ม.ค. 68</small>` : ''}${r.g.k === 'PWA' && lastPwa && lastPwa < M ? `<br><small class="neg">บิลสุดท้าย ${mLabel(lastPwa)}</small>` : ''}</td><td class="n"><b>${mm(r.c.net)}</b></td><td class="n">${cmpCellV(r.c.net, r.p.net)}</td><td class="n">${cmpCellV(r.c.net, r.y.net)}</td>
+    const snapRow = (r) => `            <tr class="${r.g.cls || ''}"><td>${esc(r.g.name)}${r.g.k === 'HT' && morganMissing() ? ` <small class="note-w" title="${esc(MORGAN_TXT)}">⚠ ไม่รวม ม.มอร์แกน</small>` : ''}${r.g.k === 'HT' ? tankNotes([M, Mp, My].concat(ytdMs, ytdPs)).map((n) => `<br><small class="note-w" title="${esc(n.txt)}">⚠ ${esc(n.short)}</small>`).join('') : ''}${r.g.k === 'PWA' && lastPwa && lastPwa < M ? `<br><small class="neg">บิลสุดท้าย ${mLabel(lastPwa)}</small>` : ''}</td><td class="n"><b>${mm(r.c.net)}</b></td><td class="n">${cmpCellV(r.c.net, r.p.net)}</td><td class="n">${cmpCellV(r.c.net, r.y.net)}</td>
             <td class="n">${r.c.units ? nf2.format(r.c.pnet / r.c.units) : '–'} <small class="muted">(${r.y.units ? nf2.format(r.y.pnet / r.y.units) : '–'})</small></td>
             <td class="n">${mm(r.a.net)}</td><td class="n">${cmpCellV(r.a.net, r.b.net)}</td><td class="n">${pct(shareD.ytd ? r.a.net / shareD.ytd : null)}</td>
             <td class="n">${r.g.cat === 'g' && r.c.cust ? int(r.c.net / r.c.cust) + ` <small class="muted">(${r.y.cust ? int(r.y.net / r.y.cust) : '–'})</small>` : '–'}</td>
@@ -1965,7 +1971,7 @@
       <tr class="gh"><th rowspan="2">กลุ่มลูกค้า</th><th class="c-g gs" colspan="4">รายได้ (ล้านบาท)</th><th class="c-g gs" colspan="5">ปริมาณน้ำและราคาต่อหน่วย</th><th class="c-g gs" colspan="5">ลูกค้า</th></tr>
       <tr><th class="n gs">${L0}</th><th class="n">${L1}</th><th class="n">YoY</th><th class="n">สัดส่วน</th>
       <th class="n gs">ลบ.ม. ${L1}</th><th class="n">YoY</th><th class="n">สัดส่วน</th><th class="n">บาท/ลบ.ม. ${L0s}</th><th class="n">บาท/ลบ.ม. ${L1s}</th><th class="n gs">ราย ${L1}</th><th class="n">YoY</th><th class="n">สัดส่วน</th><th class="n">บาท/ราย/เดือน ${L0s}</th><th class="n">บาท/ราย/เดือน ${L1s}</th></tr></thead><tbody>
-      ${trs.map((r) => r.head ? `<tr class="grp"><td colspan="15">${r.head}</td></tr>` : `<tr class="${r.cls || ''}"><td>${esc(r.label)}${r.label.startsWith('อบต.ไม้ขาว') && morganMissing() ? ` <span class="pill warn" title="${esc(MORGAN_TXT)}">⚠ ไม่รวม ม.มอร์แกน</span>` : ''}${r.label.startsWith('อบต.ไม้ขาว') && tankHit(monthsBetween(W[2].slice(0, 7), W[1].slice(0, 7))) ? ` <span class="pill warn" title="${esc(TANK_TXT)}">⚠ บิล ธ.ค. 67 ออก ม.ค. 68</span>` : ''}${r.label.startsWith('กปภ') && pwaGap.length ? ` <span class="pill warn" title="${esc(pwaTxt(pwaGap))}">⚠ ไม่มีรายได้ ${pwaGap.length} เดือน</span>` : ''}</td>
+      ${trs.map((r) => r.head ? `<tr class="grp"><td colspan="15">${r.head}</td></tr>` : `<tr class="${r.cls || ''}"><td>${esc(r.label)}${r.label.startsWith('อบต.ไม้ขาว') && morganMissing() ? ` <span class="pill warn" title="${esc(MORGAN_TXT)}">⚠ ไม่รวม ม.มอร์แกน</span>` : ''}${r.label.startsWith('อบต.ไม้ขาว') ? tankNotes(monthsBetween(W[2].slice(0, 7), W[1].slice(0, 7))).map((n) => ` <span class="pill warn" title="${esc(n.txt)}">⚠ ${esc(n.short)}</span>`).join('') : ''}${r.label.startsWith('กปภ') && pwaGap.length ? ` <span class="pill warn" title="${esc(pwaTxt(pwaGap))}">⚠ ไม่มีรายได้ ${pwaGap.length} เดือน</span>` : ''}</td>
         <td class="n gs muted" ${mbv(r.b.net)}>${mb(r.b.net)}</td><td class="n" ${mbv(r.a.net)}><b>${mb(r.a.net)}</b></td><td class="n">${r.b.net ? pillChg(r.a.net, r.b.net) : '–'}</td><td class="n">${pct(t1 ? r.a.net / t1 : null)}</td>
         <td class="n gs">${r.a.units ? int(r.a.units) : '–'}</td><td class="n">${chgN(r.a.units, r.b.units)}</td><td class="n">${r.a.units && W1.units ? pct(r.a.units / W1.units) : '–'}</td><td class="n">${fmtPU(r.b.units ? r.b.wnet / r.b.units : null)}</td><td class="n">${fmtPU(r.a.units ? r.a.wnet / r.a.units : null)}</td>
         <td class="n gs">${r.a.cust ? int(r.a.cust) : '–'}</td><td class="n">${r.nc ? '<span class="muted" title="นับตามทะเบียนมาตร ปีก่อนบางรายออกบิลรวมใบเดียว — ไม่เทียบจำนวนราย">–</span>' : chgN(r.a.cust, r.b.cust)}</td><td class="n">${r.a.cust && W1.cust ? pct(r.a.cust / W1.cust) : '–'}</td><td class="n">${r.np ? '<span class="muted" title="ปีก่อนออกบิลรวมทะเบียนเดียว — ไม่เทียบรายได้ต่อราย">–</span>' : r.b.cm ? int(r.b.net / r.b.cm) : '–'}</td><td class="n">${r.a.cm ? int(r.a.net / r.a.cm) : '–'}</td></tr>`).join('')}
@@ -2315,7 +2321,7 @@
   }
   const KPI_DEF = [
     ['รายได้สุทธิ (ไม่รวม VAT)', 'ค่าน้ำ + ค่าบริการรายเดือน − ส่วนลด (ถอด VAT ตามสัดส่วน) + ใบแจ้งหนี้งานขาย (subtotal) − ใบลดหนี้ (ไม่รวม VAT ตามสัดส่วน) · ไม่รวมใบแจ้งหนี้ที่ยกเลิก · ใบแจ้งหนี้ที่ถูกลดหนี้เต็มจำนวน (ออกผิดแล้วออกใหม่) ตัดออกคู่กับใบลดหนี้ ทั้งรายได้และหน่วยน้ำ · ไม่รวมเงินประกัน', 'วันที่ออกเอกสาร'],
-    ['ปริมาณน้ำ (ลบ.ม.)', 'รวม = หน่วยในใบแจ้งหนี้ค่าน้ำ · ฟรี = min(หน่วย, สิทธิ์น้ำฟรีในใบ) · คิดเงิน = รวม − ฟรี', 'วันที่ออกใบแจ้งหนี้'],
+    ['ปริมาณน้ำ (ลบ.ม.)', 'รวม = หน่วยในใบแจ้งหนี้ค่าน้ำ · ปริมาณน้ำฟรี = min(หน่วย, สิทธิ์น้ำฟรีในใบ) เฉพาะใบที่มีส่วนลดจริง (ใบที่มีค่าตั้งน้ำฟรีติดมาแต่ไม่ได้ลด เช่น หอถัง Fix Rate 5 บาท ไม่นับเป็นน้ำฟรี) · ปริมาณขาย = รวม − ปริมาณน้ำฟรี', 'วันที่ออกใบแจ้งหนี้'],
     ['ยอดรับชำระตามใบเสร็จ', 'ยอดในใบเสร็จค่าน้ำ + ใบเสร็จงานขาย + ใบเสร็จเงินประกัน (รวม VAT) · ภาษีหัก ณ ที่จ่ายแยกแสดง · ยังไม่ได้กระทบยอดธนาคาร จึงไม่เรียกว่าเงินสดรับจริง', 'วันที่รับชำระ (ไม่มีใช้วันที่ใบเสร็จ)'],
     ['สัดส่วนรับชำระต่อยอดแจ้งหนี้', 'รับชำระค่าน้ำในช่วง ÷ ใบแจ้งหนี้ค่าน้ำในช่วง (รวม VAT) — คนละรุ่นเอกสาร ไม่ใช่อัตราเก็บเงิน', 'ช่วงเดือน'],
     ['อัตราเก็บเงินรายรุ่น', 'ยอดใบแจ้งหนี้ค่าน้ำรุ่นเดือน X ที่ชำระแล้ว (ใบเสร็จถึงวันอ้างอิง) ÷ ยอดแจ้งหนี้รุ่นเดียวกัน · ตรงเวลา = ชำระภายในวันครบกำหนด · เฉพาะระบบใหม่ (มี.ค. 69 เป็นต้นไป)', 'เดือนออกใบแจ้งหนี้ + วันอ้างอิง'],

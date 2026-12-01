@@ -35,7 +35,7 @@ u as (
   select i.issue_date d, i.branch_id, i.customer_water_id cwid, 'W' src, i.sum wat, i.sum_service svc,
          case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0 else i.discount * (i.sum + i.sum_service) / i.total_before_discount end disc,
          i.water_unit units,
-         case when i.discount_config ->> 'discount_type' = 'free_units' then least(i.water_unit, (i.discount_config ->> 'discount_value')::numeric) else 0 end free,
+         case when i.discount_config ->> 'discount_type' = 'free_units' and coalesce(i.discount, 0) > 0 then least(i.water_unit, (i.discount_config ->> 'discount_value')::numeric) else 0 end free,
          (i.customer_water_id = 1363 and ltrim(coalesce(i.meter_number, i.customer_meter_number, ''), '0') <> '42472469') off
   from inv i
   union all
