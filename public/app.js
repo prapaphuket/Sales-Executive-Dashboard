@@ -2350,6 +2350,12 @@
       initTheme();
       window.addEventListener('hashchange', route);
       window.addEventListener('resize', () => S.charts.forEach((c) => c.resize()));
+      // พิมพ์/บันทึก PDF: ขนาดการ์ดตอนพิมพ์แคบกว่าหน้าจอ → ย่อกราฟตามขนาดหน้ากระดาษ แล้วคืนขนาดเดิมหลังพิมพ์
+      const fitCharts = () => S.charts.forEach((c) => { try { c.resize({ animation: { duration: 0 } }); } catch (e) { /* กราฟที่ถูกลบไปแล้ว */ } });
+      window.addEventListener('beforeprint', fitCharts);
+      window.addEventListener('afterprint', fitCharts);
+      const pm = window.matchMedia && window.matchMedia('print');
+      if (pm && pm.addEventListener) pm.addEventListener('change', fitCharts);
       $('drill-close').onclick = () => $('drill').close();
       route();
     } catch (e) {

@@ -853,3 +853,5 @@ td.area{max-width:260px;width:260px}
 .grid.g2 > .card, .grid.g3 > .card, .stack > .card { display: flex; flex-direction: column; }
 .grid.g2 > .card > .tbl-wrap:last-of-type, .grid.g3 > .card > .tbl-wrap:last-of-type, .stack > .card > .tbl-wrap:last-of-type { flex: 1 1 auto; }
 .grid.g2 > .card > .tbl-wrap:last-of-type > table, .grid.g3 > .card > .tbl-wrap:last-of-type > table, .stack > .card > .tbl-wrap:last-of-type > table { height: 100%; }
+/* พิมพ์: กันกราฟล้นการ์ด (กราฟถูกย่อด้วย JS ตอน beforeprint) */
+@media print { .snap .card { overflow: hidden; } .snap .snap-chart { width: 100% !important; max-width: 100%; overflow: hidden; } }
