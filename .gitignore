@@ -20,3 +20,5 @@ data/gl/
 data/maintenance/
 data/*.csv
 data/*.xlsx
+# งบกำไรขาดทุนรายเดือนดิบจาก TRCLOUD (scripts/pl_build.py)
+data/pl_raw/

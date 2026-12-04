@@ -855,3 +855,17 @@ td.area{max-width:260px;width:260px}
 .grid.g2 > .card > .tbl-wrap:last-of-type > table, .grid.g3 > .card > .tbl-wrap:last-of-type > table, .stack > .card > .tbl-wrap:last-of-type > table { height: 100%; }
 /* พิมพ์: กันกราฟล้นการ์ด (กราฟถูกย่อด้วย JS ตอน beforeprint) */
 @media print { .snap .card { overflow: hidden; } .snap .snap-chart { width: 100% !important; max-width: 100%; overflow: hidden; } }
+
+/* ---------- การเงิน: Financial Summary / Management P&L / YTD งวดบัญชี (แบบหน้า PSG) ---------- */
+.t.pl-t td:first-child, .t.pl-t th:first-child { position: sticky; left: 0; background: var(--card); z-index: 1; }
+.t.pl-t tr.sum td { font-weight: 700; background: var(--row-sub); }
+.t.pl-t tr.sum td:first-child { background: var(--row-sub); }
+.t.pl-t tr.ind td:first-child, .t td.sub { padding-left: 22px; color: var(--text-2); }
+.t.pl-t tr.ref td { color: var(--text-2); font-style: italic; }
+.t.pl-t th.hl, .t.pl-t td.hl { background: var(--status-warn-bg); }
+.t tr.sum td { font-weight: 700; }
+.fs-list { display: flex; flex-direction: column; gap: 10px; }
+.fs-ex { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.fs-ex:last-child { border-bottom: 0; }
+.fs-ex .pill { white-space: nowrap; }
+@media print { .t.pl-t td:first-child, .t.pl-t th:first-child { position: static; } }

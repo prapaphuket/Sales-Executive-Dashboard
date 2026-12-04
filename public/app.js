@@ -682,7 +682,161 @@
     const rows = F.rows.map(([code, m, net, n]) => ({ code, m, net, n, grp: (acc[code] || {}).grp || 'other' }));
     return { F, acc, rows };
   }
+  // ---------- การเงิน: งบกำไรขาดทุนจาก TRCLOUD (data/pl.json จาก scripts/pl_build.py) ----------
+  // แท็บแบบหน้า PSG: Financial Summary · Management P&L · YTD งวดบัญชี · ยอดบิล WMS และต้นทุน (มุมมองเดิม)
+  // ปี 2568 ใน TRCLOUD ของ HEA เป็น 0 → ด้านบัญชีไม่เทียบ YoY · ปริมาณขาย/ยอดออกบิลเทียบปีก่อนจาก WMS
+  const FIN_TABS = [['sum', 'Financial Summary'], ['pnl', 'Management P&L'], ['ytd', 'YTD งวดบัญชี'], ['wms', 'ยอดบิล WMS และต้นทุน']];
+  const PLG = ['rev_sales', 'rev_other', 'cos', 'sell', 'rm', 'admin', 'dep', 'int', 'tax'];
+  function plAgg() {
+    const P = S.d.pl; if (!P || !P.accounts || !P.months || !P.months.length) return null;
+    const ms = P.months, G = {};
+    PLG.forEach((k) => { G[k] = {}; ms.forEach((m) => { G[k][m] = 0; }); });
+    // TRCLOUD: รายได้เป็นบวก ค่าใช้จ่ายเป็นลบ → กลับเครื่องหมายค่าใช้จ่ายให้เป็นบวก
+    P.accounts.forEach((a) => { if (G[a.grp]) a.v.forEach((v, i) => { G[a.grp][ms[i]] += a.grp.startsWith('rev') ? v : -v; }); });
+    const f = (fn) => Object.fromEntries(ms.map((m) => [m, fn(m)])), g = (k, m) => G[k][m], L = {};
+    L.sales = f((m) => g('rev_sales', m)); L.other = f((m) => g('rev_other', m)); L.income = f((m) => L.sales[m] + L.other[m]);
+    L.cogs = f((m) => g('cos', m)); L.gm = f((m) => L.income[m] - L.cogs[m]);
+    L.sell = f((m) => g('sell', m)); L.rm = f((m) => g('rm', m)); L.admin = f((m) => g('admin', m)); L.sga = f((m) => L.sell[m] + L.rm[m] + L.admin[m]);
+    L.ebitda = f((m) => L.gm[m] - L.sga[m]); L.dep = f((m) => g('dep', m)); L.ebit = f((m) => L.ebitda[m] - L.dep[m]);
+    L.int = f((m) => g('int', m)); L.ebt = f((m) => L.ebit[m] - L.int[m]); L.tax = f((m) => g('tax', m)); L.np = f((m) => L.ebt[m] - L.tax[m]);
+    return { P, ms, L };
+  }
+  const plSum = (L, k, ms) => sum(ms, (m) => (L[k][m] == null ? 0 : L[k][m]));
+  const wmsOf = (m, k) => (S.months.includes(m) ? sum(S.sales.filter((r) => r.m === m), (r) => r[k] || 0) : null);
+  const wmsYtd = (m, k) => { const ms = monthsBetween(m.slice(0, 4) + '-01', m); return ms.every((x) => S.months.includes(x)) ? sum(ms, (x) => wmsOf(x, k)) : null; };
+  const fmtP = (v) => (v == null || isNaN(v) ? '–' : v < 0 ? `(${nf2.format(-v / 1e6)})` : nf2.format(v / 1e6));   // ล้านบาท ติดลบในวงเล็บ
+  const fmtB = (v) => (v == null || isNaN(v) ? '–' : v < 0 ? `(${int(Math.round(-v))})` : int(Math.round(v)));   // บาท ติดลบในวงเล็บ
+  const chP = (a, b) => (a == null || b == null || !b ? null : (a - b) / Math.abs(b));
+  const chCell = (d, cost) => (d == null ? '<td class="n v-mute">–</td>' : `<td class="n ${d > 0 && cost ? 'v-warn' : d >= 0 ? 'v-good' : 'v-bad'}">${d >= 0 ? '▲ +' : '▼ −'}${nf1.format(Math.abs(d * 100))}%</td>`);
+  const plBadge = (P) => `<span class="pill warn" title="${esc(P.status)}">ผลเบื้องต้น</span> <span class="pill na">TRCLOUD</span>`;
+  const plNotes = (P) => (P.notes && P.notes.length ? `<div class="note-box" style="margin-top:16px"><span class="ic">⚠</span><div><b>หมายเหตุประกอบตัวเลข</b><ul style="margin:4px 0 0;padding-left:18px">${P.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div></div>` : '');
+  const plSrc = (P) => `${esc(P.source)} · ดึง ${dShort(P.pulled)} · ${P.recon && P.recon.length ? P.recon.map((r) => `กระทบยอดผลรวมรายเดือนกับยอดสะสม ${mLabel(r.from)}–${mLabel(r.to)}: ${int(r.accounts)} บัญชี ${r.diffs ? 'ต่าง ' + int(r.diffs) : 'ตรงทุกบัญชี'}`).join(' · ') : ''}`;
+
+  function finSummary(el, A) {
+    const { P, ms, L } = A;
+    const m = ms.includes(S.fsm) ? S.fsm : ms[ms.length - 1], i = ms.indexOf(m), pm = i > 0 ? ms[i - 1] : null, ly = addM(m, -12);
+    const Y = m.slice(0, 4), ytd = ms.filter((x) => x.startsWith(Y) && x <= m);
+    const pick = `<select id="f-fsm" aria-label="เลือกเดือนรายงาน">${ms.slice().reverse().map((x) => `<option value="${x}"${x === m ? ' selected' : ''}>${mLong(x)}</option>`).join('')}</select>`;
+    const accK = (k, label, opts = {}) => kpi(`${label} – ${mLabel(m)}`, fmtP(L[k][m]), 'ล้านบาท', `${opts.sub || ''} · TRCLOUD งวด ${mLong(m)} · ${P.status}`,
+      [cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', 0, 0, { na: 1 }), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', L[k][m], L[k][pm], { invert: opts.cost }) : ['MoM', 'ไม่มีเดือนก่อนหน้า', 'v-mute']], L[k][m] < 0 ? 'warn' : '');
+    const u = wmsOf(m, 'units'), uL = wmsOf(ly, 'units'), uP = pm ? wmsOf(pm, 'units') : null;
+    const w = wmsOf(m, 'net'), wL = wmsOf(ly, 'net'), wP = pm ? wmsOf(pm, 'net') : null;
+    const kp = `<div class="kpis" style="margin-top:12px">
+      ${accK('income', 'Income', { sub: 'รายได้รวม = รายได้ขายน้ำและบริการ (400, 410) + รายได้อื่น (411, 420)' })}
+      ${accK('ebitda', 'EBITDA', { sub: 'Income − ต้นทุนขาย − ค่าใช้จ่ายขายและบริหาร (ไม่รวมค่าเสื่อม/ค่าตัดจำหน่าย ดอกเบี้ย ภาษี)' })}
+      ${accK('np', L.np[m] < 0 ? 'Net Loss' : 'Net Income', { sub: 'กำไร(ขาดทุน)สุทธิ · ยังไม่มีรายการภาษีเงินได้ในปีนี้' })}
+      ${kpi(`ปริมาณขาย – ${mLabel(m)}`, int(u), 'ลบ.ม.', 'ปริมาณน้ำตามใบแจ้งหนี้ใน WMS (รวมทุกประเภทผู้ใช้น้ำ) · เทียบปีก่อนได้เพราะ WMS มีข้อมูลย้อนหลัง', [cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', u, uL), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', u, uP) : null])}
+      ${kpi(`ยอดออกบิล WMS – ${mLabel(m)}`, mb(w), 'ล้านบาท', 'ยอดใบแจ้งหนี้ใน WMS ก่อน VAT หลังหักส่วนลด/ใบลดหนี้ · ไม่ใช่รายได้ตามบัญชี', [cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', w, wL), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', w, wP) : null])}
+    </div>`;
+    const ROWS = [['income', 'Income'], ['cogs', 'COGS', 1], ['gm', 'Gross Margin'], ['gmp', '% GM'], ['sga', 'SG&A', 1], ['ebitda', 'EBITDA'], ['ebit', 'EBIT'], ['ebt', 'EBT'], ['np', 'Net Income']];
+    const gmp = (inc, gm) => (inc ? gm / inc : null);
+    const cmpTable = (id, title, hint, la, lb, Av, Bv, tagH) => card(id, title, hint, '', `<div class="tbl-wrap"><table class="t" data-csvable="1"><thead><tr><th>ล้านบาท</th><th class="n">${la}</th><th class="n">${lb}</th><th class="n">ผลต่าง</th><th class="n">${tagH}</th></tr></thead><tbody>${ROWS.map(([k, l, cost]) => {
+      if (k === 'gmp') { const a = gmp(Av('income'), Av('gm')), b = gmp(Bv('income'), Bv('gm')); return `<tr><td class="sub">${l}</td><td class="n">${pct(a)}</td><td class="n">${pct(b)}</td><td class="n">${a == null || b == null ? '–' : (a - b >= 0 ? '+' : '−') + nf1.format(Math.abs(a - b) * 100) + ' pp'}</td><td class="n"></td></tr>`; }
+      const a = Av(k), b = Bv(k); return `<tr${['gm', 'ebitda', 'np'].includes(k) ? ' class="sum"' : ''}><td>${l}</td><td class="n" data-v="${a == null ? '' : a.toFixed(2)}">${fmtP(a)}</td><td class="n" data-v="${b == null ? '' : b.toFixed(2)}">${fmtP(b)}</td><td class="n">${a == null || b == null ? '–' : fmtP(a - b)}</td>${chCell(chP(a, b), cost)}</tr>`; }).join('')}</tbody></table></div>`, { csv: 1 });
+    const t1 = pm ? cmpTable('c-fs-mom', `① ${mLabel(m)} เทียบ ${mLabel(pm)} (MoM)`, 'งวดบัญชีใน TRCLOUD', mLabel(m), mLabel(pm), (k) => L[k][m], (k) => L[k][pm], '% MoM')
+      : card('c-fs-mom', '① เทียบเดือนก่อน (MoM)', '', '', '<div class="state">ไม่มีเดือนก่อนหน้าใน TRCLOUD</div>');
+    const avgM = (k) => plSum(L, k, ytd) / ytd.length;
+    const t2 = cmpTable('c-fs-ytd', `② YTD ${mLabel(ytd[0])}–${mLabel(m)} เทียบค่าเฉลี่ยต่อเดือน`, 'ซ้าย = ยอดสะสม · ขวา = เฉลี่ยต่อเดือน (ใช้ดูขนาด ไม่ใช่การเทียบงวด)', 'YTD', 'เฉลี่ย/เดือน', (k) => plSum(L, k, ytd), avgM, '');
+    const yoyRows = [['ปริมาณขาย (ลบ.ม.)', 'units', 'u'], ['ยอดออกบิล WMS (ล้านบาท ก่อน VAT)', 'net', 'b']];
+    const fU = (v, t) => (v == null ? '–' : t === 'u' ? int(v) : nf2.format(v / 1e6));
+    const t3 = card('c-fs-yoy', `③ เทียบปีก่อน (YoY) · ${mLabel(m)} และ YTD`, 'บัญชี TRCLOUD ปี 2568 เป็น 0 จึงเทียบได้เฉพาะข้อมูลจาก WMS', '', `<div class="tbl-wrap"><table class="t" data-csvable="1"><thead><tr><th>WMS</th><th class="n">${mLabel(m)}</th><th class="n">${mLabel(ly)}</th><th class="n">% YoY</th><th class="n">YTD ${+Y + 543 - 2500}</th><th class="n">YTD ${+Y + 542 - 2500}</th><th class="n">% YoY</th></tr></thead><tbody>${yoyRows.map(([l, k, t]) => {
+      const a = wmsOf(m, k), b = wmsOf(ly, k), ya = wmsYtd(m, k), yb = wmsYtd(ly, k);
+      return `<tr><td>${l}</td><td class="n">${fU(a, t)}</td><td class="n">${fU(b, t)}</td>${chCell(chP(a, b))}<td class="n">${fU(ya, t)}</td><td class="n">${fU(yb, t)}</td>${chCell(chP(ya, yb))}</tr>`; }).join('')}
+      <tr><td>Income / EBITDA / กำไรสุทธิ (บัญชี)</td><td class="n" colspan="6"><span class="v-mute">รอข้อมูลปี 2568 — TRCLOUD ไม่มียอดปีก่อน ต้องใช้ไฟล์งบจากฝ่ายบัญชี</span></td></tr></tbody></table></div>`, { csv: 1, foot: 'ปริมาณขายและยอดออกบิลนับตามวันที่ออกใบแจ้งหนี้ใน WMS (ตรงกับรายงาน WMS) · ไม่ใช่งวดบัญชี' });
+    const ex = [['income', 'รายได้รวม', 0], ['cogs', 'ต้นทุนขาย', 1], ['sga', 'ค่าใช้จ่ายขายและบริหาร', 1], ['rm', 'ค่าซ่อมแซมและบำรุงรักษา', 1], ['ebitda', 'EBITDA', 0], ['np', 'กำไร(ขาดทุน)สุทธิ', 0]].map(([k, l, cost]) => {
+      const a = L[k][m], b = pm ? L[k][pm] : null, d = chP(a, b), cls = d == null ? 'na' : d > 0 && cost ? 'warn' : d >= 0 ? 'up' : 'down';
+      return `<div class="fs-ex"><div><b>${l} ${mLabel(m)}</b><div class="small muted">${b == null ? 'ไม่มีเดือนก่อนหน้า' : `${a - b >= 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${nf2.format(Math.abs(a - b) / 1e6)} ล้านบาทจาก ${mLabel(pm)} · ${fmtP(b)} → ${fmtP(a)}`} · YTD ${fmtP(plSum(L, k, ytd))}</div></div><span class="pill ${cls}">${d == null ? 'N/A' : (d >= 0 ? '+' : '−') + nf1.format(Math.abs(d * 100)) + '%'}</span></div>`; }).join('');
+    const cats = ytd.map(mLabel);
+    chartTable('c-fs-trend', cats, [{ name: 'Income', data: ytd.map((x) => Math.round(L.income[x])) }, { name: 'COGS', data: ytd.map((x) => Math.round(L.cogs[x])) }, { name: 'SG&A', data: ytd.map((x) => Math.round(L.sga[x])) }, { name: 'EBITDA', data: ytd.map((x) => Math.round(L.ebitda[x])) }, { name: 'กำไร(ขาดทุน)สุทธิ', data: ytd.map((x) => Math.round(L.np[x])) }], 'b');
+    el.innerHTML = `
+      <div class="card"><div class="card-head"><div><h3>Financial Summary — ${mLong(m)}</h3><div class="hint">สรุปผลประกอบการจากงบกำไรขาดทุนใน TRCLOUD (งวดบัญชี) · หน่วยล้านบาท · ตัวเลขติดลบแสดงในวงเล็บ</div></div><div class="tools">${pick} ${plBadge(P)}</div></div>
+      ${kp}</div>
+      <div class="grid g3" style="margin-top:16px">${t1}${t2}${t3}</div>
+      <div class="grid g2" style="margin-top:16px">
+        ${card('c-fs-trend', `ผลประกอบการรายเดือน ${mLabel(ytd[0])}–${mLabel(m)}`, 'ล้านบาท · แท่ง = รายได้และต้นทุน · เส้น = EBITDA และกำไร(ขาดทุน)สุทธิ', '', '<div class="chart" id="ch-fs-trend" style="height:320px"></div>', { table: 1 })}
+        ${card('c-fs-ex', 'Executive Summary – ประเด็นสำคัญ', `${mLabel(m)} เทียบ ${pm ? mLabel(pm) : '–'} · <span class="v-good">เขียว = เพิ่มขึ้น</span> · <span class="v-bad">แดง = ลดลง</span> · <span class="v-warn">ส้ม = ต้นทุน/ค่าใช้จ่ายเพิ่มขึ้น</span>`, '', `<div class="fs-list">${ex}</div>`)}
+      </div>
+      ${plNotes(P)}
+      <p class="small muted" style="margin-top:8px">${plSrc(P)} · จัดกลุ่มแบบเดียวกับ PSG: Income = รายได้ขายน้ำและบริการ + รายได้อื่น · ค่าซ่อมแซม (513, 5308) อยู่ใน SG&A · EBIT = EBITDA − ค่าเสื่อมราคาและค่าตัดจำหน่าย (5309, 5310) · ค่าเผื่อหนี้สงสัยจะสูญ (5312) อยู่ใน SG&A</p>`;
+    $('f-fsm').addEventListener('change', (e) => { S.fsm = e.target.value; render({ still: true }); });
+    const t = tableStore['c-fs-trend'], col = [C.navy, C.orange, C.neutral, C.oliveChart, C.bad];
+    chart($('ch-fs-trend'), { grid: { left: 8, right: 16, top: 64, bottom: 8, containLabel: true }, xAxis: catAxis(t.cats), yAxis: valAxis(),
+      series: t.series.map((s, j) => (j < 3 ? { ...s, type: 'bar', itemStyle: barStyle(col[j]) } : { ...s, type: 'line', smooth: false, symbolSize: 6, itemStyle: { color: col[j] }, lineStyle: { width: 2.5, color: col[j] } })),
+      tooltip: { ...chartTT(), formatter: ttMoney('b') } });
+  }
+
+  function finPnl(el, A) {
+    const { P, ms, L } = A;
+    const per = S.plPer && (S.plPer === 'ytd' || ms.includes(S.plPer)) ? S.plPer : 'ytd', sel = per === 'ytd' ? ms : [per];
+    const perTxt = per === 'ytd' ? `${mLabel(ms[0])}–${mLabel(ms[ms.length - 1])} (YTD งวดบัญชี)` : 'งวดบัญชี ' + mLong(per);
+    const T = (k) => plSum(L, k, sel);
+    const pick = `<select id="f-plper" aria-label="เลือกงวด"><option value="ytd"${per === 'ytd' ? ' selected' : ''}>YTD ${mLabel(ms[0])}–${mLabel(ms[ms.length - 1])}</option>${ms.slice().reverse().map((x) => `<option value="${x}"${x === per ? ' selected' : ''}>${mLong(x)}</option>`).join('')}</select>`;
+    const LINES = [['sales', 'รายได้จากการขายน้ำและบริการ (400, 410)'], ['other', 'รายได้อื่น (411, 420)'], ['income', 'รายได้รวม (Income)', 's'], ['cogs', 'ต้นทุนขายและบริการ (510–512, 514)'], ['gm', 'กำไรขั้นต้น', 's'],
+      ['sell', 'ค่าใช้จ่ายในการขาย (520)'], ['rm', 'ค่าซ่อมแซมและบำรุงรักษา (513, 5308)'], ['admin', 'ค่าใช้จ่ายบริหารอื่น (530x–531x)'], ['ebitda', 'EBITDA', 's'], ['dep', 'ค่าเสื่อมราคา/ค่าตัดจำหน่าย (5309, 5310)'],
+      ['ebit', 'EBIT', 's'], ['int', 'ดอกเบี้ยจ่าย (550)'], ['ebt', 'กำไร(ขาดทุน)ก่อนภาษี', 's'], ['tax', 'ภาษีเงินได้ (600)'], ['np', 'กำไร(ขาดทุน)สุทธิ', 's']];
+    const rows = LINES.map(([k, l, s]) => `<tr${s ? ' class="sum"' : ''}><td class="nw">${esc(l)}</td>${ms.map((m) => `<td class="n${sel.includes(m) ? ' hl' : ''}${s && L[k][m] < 0 ? ' v-bad' : ''}" data-v="${L[k][m].toFixed(2)}">${fmtB(L[k][m])}</td>`).join('')}<td class="n" data-v="${plSum(L, k, ms).toFixed(2)}"><b>${fmtB(plSum(L, k, ms))}</b></td></tr>`).join('')
+      + `<tr><td class="nw">อัตรากำไรขั้นต้น</td>${ms.map((m) => `<td class="n">${pct(L.income[m] ? L.gm[m] / L.income[m] : null)}</td>`).join('')}<td class="n"><b>${pct(plSum(L, 'income', ms) ? plSum(L, 'gm', ms) / plSum(L, 'income', ms) : null)}</b></td></tr>`;
+    const gmR = T('income') ? T('gm') / T('income') : null;
+    el.innerHTML = `
+      <div class="kpis">
+        ${kpi('รายได้รวม (Income)', mb(T('income')), 'ล้านบาท', perTxt + ' · ' + P.status, [['รายได้ขายน้ำและบริการ', mb(T('sales')), ''], ['รายได้อื่น', mb(T('other')), '']])}
+        ${kpi('อัตรากำไรขั้นต้น', gmR == null ? '–' : nf1.format(gmR * 100), '%', 'กำไรขั้นต้น = Income − ต้นทุนขายและบริการ (510, 511, 512, 514) · ค่าซ่อมแซม 513 อยู่ใน SG&A', [['กำไรขั้นต้น', fmtP(T('gm')) + ' ล้านบาท', T('gm') < 0 ? 'v-bad' : '']], gmR < 0 ? 'warn' : '')}
+        ${kpi('EBITDA', fmtP(T('ebitda')), 'ล้านบาท', perTxt, [['ค่าใช้จ่ายขายและบริหาร', mb(T('sga')) + ' ล้านบาท', '']], T('ebitda') < 0 ? 'warn' : '')}
+        ${kpi('กำไร(ขาดทุน)สุทธิ', fmtP(T('np')), 'ล้านบาท', 'ยังไม่มีรายการภาษีเงินได้ในงวด — ผลเบื้องต้น', [['ค่าเสื่อม/ตัดจำหน่าย', mb(T('dep')) + ' ล้านบาท', ''], ['ดอกเบี้ยจ่าย', mb(T('int')) + ' ล้านบาท', '']], T('np') < 0 ? 'warn' : '')}
+      </div>
+      <div class="grid" style="margin-top:16px">
+        ${card('c-pl-tbl', 'Management P&L จาก TRCLOUD (งวดบัญชี)', `หน่วยบาท · ช่องที่เน้น = งวดที่เลือก (${perTxt}) · ตัวเลขติดลบในวงเล็บ · ค่าใช้จ่ายแสดงเป็นบวก`, '', `<div class="tbl-wrap"><table class="t pl-t" data-csvable="1" style="min-width:${300 + ms.length * 105 + 120}px"><thead><tr><th>บาท</th>${ms.map((m) => `<th class="n${sel.includes(m) ? ' hl' : ''}">${mLabel(m)}</th>`).join('')}<th class="n">รวม</th></tr></thead><tbody>${rows}</tbody></table></div>`, { csv: 1, tools: pick + ' ' + plBadge(P) })}
+      </div>
+      ${plNotes(P)}
+      <p class="small muted" style="margin-top:8px">${plSrc(P)}</p>`;
+    $('f-plper').addEventListener('change', (e) => { S.plPer = e.target.value; render({ still: true }); });
+  }
+
+  function finYtd(el, A) {
+    const { P, ms, L } = A, Y = ms[ms.length - 1].slice(0, 4);
+    const R = [['ปริมาณขาย (ลบ.ม. ตาม WMS)', (m) => wmsOf(m, 'units'), 'u'], ['ยอดขายน้ำและบริการ', (m) => L.sales[m]], ['รายได้อื่น', (m) => L.other[m]], ['Income (รายได้รวม)', (m) => L.income[m], 's'],
+      ['ต้นทุนขาย (COGS)', (m) => L.cogs[m]], ['Gross Margin', (m) => L.gm[m], 's'], ['% Gross Margin', null, 'p'],
+      ['ค่าใช้จ่ายในการขาย', (m) => L.sell[m], 'i'], ['ค่าซ่อมแซมและบำรุงรักษา', (m) => L.rm[m], 'i'], ['ค่าใช้จ่ายบริหารอื่น', (m) => L.admin[m], 'i'], ['SG&A รวม', (m) => L.sga[m]],
+      ['EBITDA', (m) => L.ebitda[m], 's'], ['ค่าเสื่อมราคา/ค่าตัดจำหน่าย', (m) => L.dep[m]], ['EBIT', (m) => L.ebit[m], 's'], ['ดอกเบี้ยจ่าย', (m) => L.int[m]], ['EBT', (m) => L.ebt[m], 's'], ['ภาษีเงินได้', (m) => L.tax[m]], ['กำไร(ขาดทุน)สุทธิ', (m) => L.np[m], 's'],
+      ['อ้างอิง: ยอดออกบิล WMS (ก่อน VAT · ไม่รวมในงบ)', (m) => wmsOf(m, 'net'), 'r']];
+    const rows = R.map(([l, f, t]) => {
+      if (t === 'p') { const p = (m) => (L.income[m] ? L.gm[m] / L.income[m] : null), tot = plSum(L, 'income', ms) ? plSum(L, 'gm', ms) / plSum(L, 'income', ms) : null;
+        return `<tr><td class="nw sub">${l}</td>${ms.map((m) => `<td class="n">${pct(p(m))}</td>`).join('')}<td class="n"><b>${pct(tot)}</b></td></tr>`; }
+      const vals = ms.map(f), tot = vals.some((v) => v == null) ? null : sum(vals, (v) => v);
+      const fm = (v) => (t === 'u' ? int(v) : fmtB(v));
+      return `<tr class="${t === 's' ? 'sum' : t === 'i' ? 'ind' : t === 'r' || t === 'u' ? 'ref' : ''}"><td class="nw">${esc(l)}</td>${vals.map((v) => `<td class="n${t === 's' && v < 0 ? ' v-bad' : ''}" data-v="${v == null ? '' : (+v).toFixed(2)}">${fm(v)}</td>`).join('')}<td class="n" data-v="${tot == null ? '' : tot.toFixed(2)}"><b>${fm(tot)}</b></td></tr>`; }).join('');
+    const accs = P.accounts.map((a) => ({ ...a, ytd: sum(a.v, (v) => v) })).filter((a) => a.v.some((v) => v));
+    const gl = Object.fromEntries((P.groups || []).map((g) => [g.key, g.label]));
+    const sg = (a, v) => (a.grp.startsWith('rev') ? v : -v);   // ค่าใช้จ่ายแสดงเป็นบวก
+    const cols = [{ h: 'บัญชี', nw: 1, f: (a) => `<b>${esc(a.acc)}</b>`, v: (a) => a.acc }, { h: 'ชื่อบัญชี', f: (a) => esc(a.name), v: (a) => a.name }]
+      .concat(ms.map((m, i) => ({ h: mLabel(m), n: 1, f: (a) => fmtB(sg(a, a.v[i])), v: (a) => sg(a, a.v[i]).toFixed(2) })),
+        [{ h: 'YTD', n: 1, f: (a) => `<b>${fmtB(sg(a, a.ytd))}</b>`, v: (a) => sg(a, a.ytd).toFixed(2) }, { h: 'กลุ่ม P&L', f: (a) => esc(gl[a.grp] || a.grp), v: (a) => gl[a.grp] || a.grp }]);
+    el.innerHTML = `
+      <div class="grid">
+        ${card('c-ytd-pl', `YTD งวดบัญชี ${mLabel(ms[0])}–${mLabel(ms[ms.length - 1])} (Management P&L รายเดือน)`, 'หน่วยบาท · จาก TRCLOUD ตามงวดบัญชี · จัดกลุ่มแบบเดียวกับ Financial Summary · ตัวเลขติดลบในวงเล็บ · แถวสีเทา = ข้อมูลอ้างอิงจาก WMS', '',
+          `<div class="tbl-wrap"><table class="t pl-t" data-csvable="1" style="min-width:${300 + ms.length * 105 + 120}px"><thead><tr><th>บาท</th>${ms.map((m) => `<th class="n">${mLabel(m)}</th>`).join('')}<th class="n">YTD</th></tr></thead><tbody>${rows}</tbody></table></div>`, { csv: 1, tools: plBadge(P) })}
+        ${card('c-ytd-acc', `ยอดตามบัญชีรายเดือน (${mLabel(ms[0])}–${mLabel(ms[ms.length - 1])})`, `ทุกบัญชีที่มีรายการ ${int(accs.length)} บัญชี × ทุกเดือน · รายได้และค่าใช้จ่ายแสดงเป็นบวก · ส่งออก CSV ได้`, '',
+          table(cols, accs, null), { csv: 1 })}
+      </div>
+      ${plNotes(P)}
+      <p class="small muted" style="margin-top:8px">${plSrc(P)} · พ.ย. ${+Y + 543} จะเพิ่มเมื่อฝ่ายบัญชีปิดงวด</p>`;
+  }
+
   function pFinance(el) {
+    const A = plAgg(), tab = FIN_TABS.some((t) => t[0] === S.ftab) ? S.ftab : A ? 'sum' : 'wms';
+    $('head-tools').innerHTML = `<div class="seg2" role="group" aria-label="มุมมองหน้าการเงิน">${FIN_TABS.map(([k, t]) => `<button type="button" data-ft="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div>`;
+    $('head-tools').querySelectorAll('[data-ft]').forEach((b) => b.addEventListener('click', () => { S.ftab = b.dataset.ft; render({ still: true }); }));
+    if (tab === 'wms') return finWms(el, A);
+    setTitle('การเงิน · ' + FIN_TABS.find((t) => t[0] === tab)[1]);
+    if (!A) { el.innerHTML = '<div class="card state">ยังไม่มีไฟล์ data/pl.json (งบกำไรขาดทุนรายเดือนจาก TRCLOUD) — สร้างด้วย py scripts/pl_build.py</div>'; return; }
+    setScope(`TRCLOUD A3 งบกำไรขาดทุน · ดึง ${dShort(A.P.pulled)}`);
+    if (tab === 'pnl') return finPnl(el, A);
+    if (tab === 'ytd') return finYtd(el, A);
+    return finSummary(el, A);
+  }
+
+  // มุมมองเดิม: ยอดออกบิลตาม WMS + ต้นทุนผลิตตาม GL (แยกกัน ไม่รวมกัน)
+  function finWms(el, PA) {
     setTitle('การเงิน · ยอดออกบิลตาม WMS และบัญชี TRCLOUD');
     setScope('WMS Snapshot + TRCLOUD (GL อ่านอย่างเดียว)');
     const lf = S.lastFull, Y = lf.slice(0, 4), ytd = monthsBetween(Y + '-01', lf), ly = addM(lf, -12), ytdP = monthsBetween(String(+Y - 1) + '-01', ly);
@@ -716,11 +870,11 @@
     }
     const trcLine = R ? `ใบแจ้งหนี้ ${mLong(R.month)}: WMS ${int(R.summary.BL.n.wms)} ใบ · พบใน TRCLOUD ${int(R.summary.BL.n.matched)} ใบ · ยอดตรง ${int(R.summary.BL.n.exact)} ใบ` : 'ยังไม่มีผลกระทบยอด';
     el.innerHTML = `
-      <div class="note-box info"><b>อ่านหน้านี้อย่างไร:</b> "ยอดออกบิลตาม WMS" คือยอดใบแจ้งหนี้จากระบบบิลค่าน้ำ ส่วน "รายได้ตามบัญชี TRCLOUD" คือยอดที่ลงบัญชีแล้ว ทั้งสองแสดงแยกกันและไม่นำมาบวกกัน · กำไรจะแสดงเมื่อรายได้และต้นทุนมาจากงบบัญชีงวดเดียวกันที่ฝ่ายบัญชียืนยันแล้วเท่านั้น</div>
+      <div class="note-box info"><b>อ่านหน้านี้อย่างไร:</b> "ยอดออกบิลตาม WMS" คือยอดใบแจ้งหนี้จากระบบบิลค่าน้ำ ส่วน "รายได้ตามบัญชี TRCLOUD" คือยอดที่ลงบัญชีแล้ว ทั้งสองแสดงแยกกันและไม่นำมาบวกกัน · กำไรตามบัญชีดูได้ในแท็บ Financial Summary / Management P&L (ผลเบื้องต้นจาก TRCLOUD ยังไม่ยืนยันปิดงวด)</div>
       <div class="kpis" style="margin-top:12px">
         ${kpi(`ยอดออกบิลตาม WMS ม.ค.–${mLabel(lf)}`, mb(wY), 'ล้านบาท', 'ยอดใบแจ้งหนี้ (ค่าน้ำ + ค่าบริการ + งานขาย) หลังหักส่วนลดและใบลดหนี้ ไม่รวม VAT · แหล่ง: WMS Snapshot', [cmpRow('YoY', wY, wP), ['เดือน ' + mLabel(lf), mb(wM) + ' ล้าน', 'v-mute']], 'target', { link: ['#revenue', 'ดูรายได้ตามกลุ่มลูกค้า →'] })}
-        ${waitKpi('รายได้ตามบัญชี TRCLOUD', 'รายงานงบของ TRCLOUD ต้องใช้แพ็กเกจ Data Warehouse (HTTP 402)', 'ไฟล์งบรายเดือนที่ฝ่ายบัญชียืนยัน')}
-        ${waitKpi('กำไร (ตามบัญชี)', 'ยังไม่มีรายได้และต้นทุนจากงบงวดเดียวกันที่ยืนยันแล้ว', 'งบกำไรขาดทุนที่ปิดงวดแล้ว')}
+        ${PA ? kpi(`รายได้ตามบัญชี TRCLOUD ${mLabel(PA.ms[0])}–${mLabel(PA.ms[PA.ms.length - 1])}`, mb(plSum(PA.L, 'income', PA.ms)), 'ล้านบาท', 'Income ตามงบกำไรขาดทุน TRCLOUD (งวดบัญชี) · ผลเบื้องต้น ยังไม่ปิดงวด · รายละเอียดอยู่ในแท็บ Financial Summary', null, '', { link: ['#finance', 'ดู Financial Summary →'] }) : waitKpi('รายได้ตามบัญชี TRCLOUD', 'ยังไม่มีไฟล์ data/pl.json', 'งบกำไรขาดทุนรายเดือนจาก TRCLOUD')}
+        ${PA ? kpi(`กำไร(ขาดทุน)สุทธิตามบัญชี ${mLabel(PA.ms[0])}–${mLabel(PA.ms[PA.ms.length - 1])}`, fmtP(plSum(PA.L, 'np', PA.ms)), 'ล้านบาท', 'ตามงบกำไรขาดทุน TRCLOUD · ยังไม่มีรายการภาษีเงินได้ · ผลเบื้องต้น', null, plSum(PA.L, 'np', PA.ms) < 0 ? 'warn' : '') : waitKpi('กำไร (ตามบัญชี)', 'ยังไม่มีไฟล์ data/pl.json', 'งบกำไรขาดทุนรายเดือนจาก TRCLOUD')}
         ${waitKpi('เงินสด ณ สิ้นเดือน', 'TRCLOUD ยังไม่มีการนำเข้า bank statement และรายงานกระแสเงินสดต้องใช้ Data Warehouse', 'ยอดเงินสด/งบกระแสเงินสดจากฝ่ายบัญชี')}
         ${kpi(`รับชำระค่าน้ำ ม.ค.–${mLabel(lf)}`, mb(coll.water), 'ล้านบาท', 'ยอดตามใบเสร็จค่าน้ำใน WMS (รวม VAT) — ไม่ใช่เงินเข้าบัญชีธนาคาร · แหล่ง: WMS Snapshot', [['ลูกหนี้ค่าน้ำตาม WMS', mb(ar.total) + ' ล้าน', 'v-mute']], '', { link: ['#collections', 'ดูการจัดเก็บและลูกหนี้ →'] })}
         ${costKpi}
@@ -731,7 +885,7 @@
           { k: 'ยอดออกบิลค่าน้ำ ปริมาณน้ำ ลูกค้า', s: `WMS Snapshot ณ ${dLabel(S.asof)}`, st: '<span class="pill up">ใช้ได้</span>' },
           { k: 'รับชำระและลูกหนี้ค่าน้ำ', s: 'WMS Snapshot (ตามใบเสร็จ)', st: '<span class="pill up">ใช้ได้</span> ยังไม่กระทบ statement' },
           { k: 'ต้นทุนระบบผลิต', s: FA ? `TRCLOUD GL ดึง ${dShort(FA.F.pulled)}` : 'TRCLOUD GL', st: FA ? '<span class="pill warn">ผลเบื้องต้น</span> ยังไม่ยืนยันปิดงวด' : '<span class="pill na">รอข้อมูล</span>' },
-          { k: 'รายได้ตามบัญชี / กำไร', s: 'งบจากฝ่ายบัญชี', st: '<span class="pill na">รอข้อมูล</span>' },
+          { k: 'รายได้ตามบัญชี / กำไร', s: PA ? `TRCLOUD A3 งบกำไรขาดทุน ดึง ${dShort(PA.P.pulled)}` : 'TRCLOUD A3 งบกำไรขาดทุน', st: PA ? '<span class="pill warn">ผลเบื้องต้น</span> ยังไม่ยืนยันปิดงวด' : '<span class="pill na">รอข้อมูล</span>' },
           { k: 'เงินสด / กระแสเงินสด', s: 'งบจากฝ่ายบัญชี หรือ bank statement ใน TRCLOUD', st: '<span class="pill na">รอข้อมูล</span>' },
           { k: 'ภาระผูกพันตาม PO', s: 'TRCLOUD PO (ยังไม่ได้ดึง)', st: '<span class="pill na">รอข้อมูล</span> ไม่บวกกับยอดลงบัญชี' },
         ]))}
@@ -946,7 +1100,7 @@
   const GROUPS = [
     { k: 'exec', t: 'Executive', pages: [['snapshot', 'Executive Snapshot']] },
     { k: 'sales', t: 'การขาย', pages: [['salesov', 'ภาพรวมการขาย'], ['revenue', 'รายได้ตามกลุ่มลูกค้า'], ['sales', 'รายได้และการใช้น้ำ'], ['customers', 'ลูกค้า']] },
-    { k: 'fin', t: 'การเงิน', pages: [['finance', 'ต้นทุนและบัญชี'], ['collections', 'การจัดเก็บและลูกหนี้']] },
+    { k: 'fin', t: 'การเงิน', pages: [['finance', 'ผลประกอบการและบัญชี'], ['collections', 'การจัดเก็บและลูกหนี้']] },
     { k: 'proj', t: 'โครงการ', pages: [['projects', 'โครงการ (ClickUp)']] },
     { k: 'strat', t: 'กลยุทธ์', pages: [['growth', 'ภาพรวมการเติบโต'], ['usage', 'การใช้น้ำเทียบปีก่อน']] },
     { k: 'ops', t: 'ปฏิบัติการ', pages: [['meter', 'จดมาตรและออกบิล'], ['maint', 'ซ่อมบำรุง']] },
@@ -1081,18 +1235,19 @@
   // ---------- แหล่งข้อมูลและสถานะ KPI (สถานะข้อมูล) ----------
   function pDataSrc(el) {
     setScope('สถานะแหล่งข้อมูลทุกหน้า');
-    const snap = S.cfg.snapshot || {}, F = S.d.finance, PJ = S.d.projects, MN = S.d.maintenance, R = S.d.trc_recon;
+    const snap = S.cfg.snapshot || {}, F = S.d.finance, PJ = S.d.projects, MN = S.d.maintenance, R = S.d.trc_recon, PL = S.d.pl;
     const ok = (t) => `<span class="pill up">${t}</span>`, wt = (t) => `<span class="pill warn">${t}</span>`, na = (t) => `<span class="pill na">${t}</span>`;
     const src = [
       ['WMS (ฐานข้อมูลค่าน้ำ)', 'PostgreSQL hea_uat · อ่านอย่างเดียว · Snapshot', snap.asof ? dLabel(snap.asof) : dLabel(S.asof), `${dLabel(S.d._start || snap.start)} – ${dLabel(S.asof)}`, ok('ใช้ได้'), 'รายได้ตามใบแจ้งหนี้ ลูกค้า การใช้น้ำ ลูกหนี้ คำร้อง จดมาตร'],
-      ['TRCLOUD · บัญชีแยกประเภท', 'HEA-TRCLOUD get_ledger · อ่านอย่างเดียว', F ? dLabel(F.pulled) : '–', F ? `${dLabel(F.from)} – ${dLabel(F.to)}` : '–', F ? wt('บางบัญชี') : na('ไม่มีไฟล์'), 'ต้นทุนระบบผลิต 7 บัญชี · ไม่มีงบกำไรขาดทุน/กระแสเงินสด (รายงานต้องใช้แพ็กเกจ Data Warehouse)'],
+      ['TRCLOUD · บัญชีแยกประเภท', 'HEA-TRCLOUD get_ledger · อ่านอย่างเดียว', F ? dLabel(F.pulled) : '–', F ? `${dLabel(F.from)} – ${dLabel(F.to)}` : '–', F ? wt('บางบัญชี') : na('ไม่มีไฟล์'), 'ต้นทุนระบบผลิต 7 บัญชี (มุมมองเดิมในหน้าการเงิน)'],
+      ['TRCLOUD · งบกำไรขาดทุนรายเดือน', 'HEA-TRCLOUD A3 get_profit_and_loss_live · อ่านอย่างเดียว · ดึงทีละเดือน', PL ? dLabel(PL.pulled) : '–', PL ? `${mLong(PL.months[0])} – ${mLong(PL.months[PL.months.length - 1])}` : '–', PL ? wt('ผลเบื้องต้น') : na('ไม่มีไฟล์'), 'Financial Summary · Management P&L · YTD งวดบัญชี · ปี 2568 ใน TRCLOUD เป็น 0 จึงไม่เทียบปีก่อนด้านบัญชี'],
       ['TRCLOUD · กระทบยอด BL/IV/RV', 'เอกสารขาย TRCLOUD เทียบ WMS', R ? dLabel(R.trc_pulled) : '–', R ? mLong(R.month) : '–', R ? ok('ใช้ได้') : na('ไม่มีไฟล์'), 'ติดตามเอกสารที่ส่งไม่ครบ/ผูกผิด · ไม่ใช้ PO/AP/EXP · ไม่นำยอดไปบวกกับ WMS'],
       ['ClickUp · Space HEA', 'Workspace 90182760752 · อ่านอย่างเดียว', PJ ? dLabel(String(PJ.fetched_at).slice(0, 10)) : '–', PJ ? 'ทุกงานที่ไม่ปิด/ปิดแล้ว' : '–', PJ ? ok('ใช้ได้') : na('ไม่มีไฟล์'), 'สถานะโครงการ งานเกินกำหนด งานถัดไป'],
       ['ไฟล์งานซ่อม (Factorium)', 'Excel ส่งออก · นำเข้าด้วย scripts/maintenance_import.py', MN ? dLabel(String(MN.last).slice(0, 10)) : '–', MN ? `${dLabel(String(MN.first).slice(0, 10))} – ${dLabel(String(MN.last).slice(0, 10))}` : '–', MN ? ok('ใช้ได้') : na('ไม่มีไฟล์'), 'งานซ่อมค้าง แยกระบบผลิต/IT/สำนักงาน/ยานพาหนะ · SLA'],
     ];
     const K = [
       ['Revenue · ยอดออกบิล', 'WMS ใบแจ้งหนี้ (ไม่รวม VAT)', ok('ใช้ได้'), 'Executive · การขาย · กลยุทธ์'],
-      ['Profit · กำไรตามบัญชี', 'TRCLOUD งบที่ปิดงวด', wt('รอยืนยัน'), 'รอฝ่ายบัญชีปิดงวดและยืนยันรายได้/ต้นทุนช่วงเดียวกัน'],
+      ['Profit · กำไรตามบัญชี', 'TRCLOUD งบกำไรขาดทุน (A3) รายเดือน', wt('ผลเบื้องต้น'), 'แสดงในหน้าการเงิน · ยังไม่ยืนยันปิดงวด'],
       ['Cash · เงินสด', 'TRCLOUD ยอดธนาคาร', na('รอข้อมูล'), 'ยอดธนาคารใน TRCLOUD เป็น 0 และยังไม่นำเข้ารายการเดินบัญชี · แสดงรับชำระตามใบเสร็จ WMS แยกต่างหาก'],
       ['Pipeline · Lead / Opportunity / Win Rate', 'ยังไม่มีระบบ', na('รอข้อมูล'), 'ใช้คำร้องขอใช้น้ำที่ยังเปิด และอัตราคำร้องติดตั้งสำเร็จ เป็นข้อมูลประกอบ'],
       ['Sales Cycle', 'WMS คำร้อง → วันเริ่มใช้น้ำ', ok('ใช้ได้'), 'ข้อมูลคำร้องเริ่ม มี.ค. 2569'],
@@ -1137,7 +1292,7 @@
     customers: { t: 'ลูกค้า', f: ['from', 'to', 'br', 'ty'], sub: 'ลูกค้าที่ออกบิล ลูกค้าใหม่ คำร้องติดตั้ง และการคงอยู่ของลูกค้า' },
     collections: { t: 'การจัดเก็บและลูกหนี้', f: ['from', 'to', 'br', 'ty', 'asof'], sub: 'รับชำระตามใบเสร็จ WMS และอายุลูกหนี้ ณ วันอ้างอิง' },
     meter: { t: 'การจดมาตรและออกใบแจ้งหนี้', f: [], sub: 'ความคืบหน้าการจดมาตรรอบล่าสุด และการติดตามเอกสาร BL/IV ใน TRCLOUD' },
-    finance: { t: 'การเงิน', f: [], sub: 'ยอดออกบิลตาม WMS และต้นทุนตามบัญชี TRCLOUD แสดงแยกกัน ไม่นำมารวมกัน' },
+    finance: { t: 'การเงิน', f: [], sub: 'งบกำไรขาดทุนจาก TRCLOUD (ผลเบื้องต้น) และยอดออกบิลตาม WMS แสดงแยกกัน ไม่นำมารวมกัน' },
     projects: { t: 'โครงการ', f: [], sub: 'เน้นโครงการฝ่าย Operation (แหล่งน้ำ การผลิต ซ่อมบำรุง/มิเตอร์ Outsource) จาก ClickUp Space HEA · เลือก “ทั้งหมด” เพื่อดูทุก List' },
     growth: { t: 'ภาพรวมการเติบโต', f: ['from', 'to', 'br', 'ty'], sub: 'เทียบกับช่วงเดียวกันปีก่อน ตามบริการ กลุ่มลูกค้า และพื้นที่ · ใบแจ้งหนี้ WMS ไม่รวม VAT' },
     maint: { t: 'ซ่อมบำรุง', f: [], sub: 'งานซ่อมจากไฟล์ Factorium แยกระบบผลิต IT สำนักงาน และยานพาหนะ' },
