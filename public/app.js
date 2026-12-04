@@ -1485,7 +1485,7 @@
         <div class="op" aria-hidden="true">−</div>
         ${tile('ใบลดหนี้', Math.abs(cur.cn), 'ลงตามวันที่ออก (รายงาน WMS ลงตามวันที่นำมาใช้)', '', 'v-bad')}
         <div class="op" aria-hidden="true">=</div>
-        ${tile('รายได้สุทธิ (ไม่รวม VAT)', cur.net, `${int(cur.docs)} เอกสาร`, 'target')}
+        ${tile('รายได้สุทธิ (ไม่รวม VAT)', cur.net, `${int(cur.docs)} เอกสาร (แจ้งหนี้ค่าน้ำ + งานขาย + ใบลดหนี้) · ไม่รวม VAT และเงินประกัน · หักใบลดหนี้แล้ว`, 'target')}
       </section>
       <div class="row">
         ${card('c-comp', 'รายได้สุทธิรายเดือน ตามประเภทรายได้', 'ล้านบาท · ใบลดหนี้และส่วนลดแสดงเป็นค่าติดลบใต้เส้น 0', APPLY_SALES, '<div class="chart" id="ch-comp"></div>', { table: 1, min: 520, foot: [lossHit(months) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(months).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="warn-line">⚠ ${esc(t)}</span>`).join('') })}
@@ -1872,7 +1872,7 @@
       <section class="snap-page">
         ${ph(`Executive Snapshot · รายได้ประจำเดือน ${mLong(M)}`, 'บริษัท ไฮโดรเอ็นเตอร์ไพร์ส แอนด์ อะควอดีซายน์ จำกัด · ' + scope, `ข้อมูล ณ ${dLabel(S.asof)}<br>${S.cfg.mode === 'live' ? 'LIVE' : 'SNAPSHOT'} · ดึง ${S.fetched ? dLabel(S.fetched.slice(0, 10)) : '–'}`)}
         <div class="kpis k7">
-          ${kpi(`รายได้ ${mLabel(M)}`, mm(cur.net), 'ล้านบาท', 'รายได้ทุกกลุ่มลูกค้า ไม่รวม VAT', [cmpRow('MoM', cur.net, prv.net), cmpRow('YoY', cur.net, ly.net)], 'target')}
+          ${kpi(`รายได้ ${mLabel(M)}`, mm(cur.net), 'ล้านบาท', 'รายได้ทุกกลุ่มลูกค้า ไม่รวม VAT และเงินประกัน · หักใบลดหนี้แล้ว · เทียบรายงาน WMS ใช้ช่อง "จำนวนเงิน" ค่าน้ำ + งานขาย (ไม่ใช่ "รวมทั้งสิ้น")', [cmpRow('MoM', cur.net, prv.net), cmpRow('YoY', cur.net, ly.net)], 'target')}
           ${kpi(`ลูกค้าทั่วไป ${mLabel(M)}`, mm(subG.c.net), 'ล้านบาท', `T1–T3 และ อบต.ไม้ขาว (หอถังสูง) · ${pct(shareD.cur ? subG.c.net / shareD.cur : null)} ของรายได้`, [cmpRow('MoM', subG.c.net, subG.p.net), cmpRow('YoY', subG.c.net, subG.y.net)])}
           ${kpi(`ปริมาณน้ำ ${mLabel(M)}`, int(cur.units), 'ลบ.ม.', 'ปริมาณน้ำที่ออกใบแจ้งหนี้ในเดือน', [cmpRow('MoM', cur.units, prv.units), cmpRow('YoY', cur.units, ly.units)])}
           ${kpi('ราคาเฉลี่ยต่อหน่วย', nf2.format(pu(cur) || 0), 'บาท/ลบ.ม.', 'รายได้ค่าน้ำ+บริการ ÷ ลบ.ม. ที่ออกบิล · เปลี่ยนตามสัดส่วนลูกค้า (mix)', [cmpRow('MoM', pu(cur), pu(prv)), cmpRow('YoY', pu(cur), pu(ly))])}
@@ -2177,7 +2177,7 @@
     const nameS = (n) => n.replace(' อัตราก้าวหน้า', '').replace(' (ท่าอากาศยานภูเก็ต)', '').replace(' (ขายส่ง)', '').replace(' ตำรวจภูธรภาค 8', ' ตำรวจ');
     el.innerHTML = `
       <div class="kpis">
-        ${kpi(`รายได้ ${per}`, mb(t1), 'ล้านบาท', `รายได้ทุกกลุ่มลูกค้า ไม่รวม VAT · ปีก่อน ${mb(t0)} ล้านบาท${pwaGap.length ? ' · ไม่มีรายได้ กปภ. ' + pwaTxt(pwaGap) : ''}`, [cmpRow('YoY', t1, t0, { warn: pwaGap.length ? 'มีเดือนที่ไม่มีรายได้ กปภ. (หน้าแล้ง/สัญญาสิ้นสุด)' : null }), ['ปีก่อน', mb(t0) + ' ล้าน', 'v-mute']])}
+        ${kpi(`รายได้ ${per}`, mb(t1), 'ล้านบาท', `รายได้ทุกกลุ่มลูกค้า ไม่รวม VAT และเงินประกัน · หักใบลดหนี้แล้ว · ปีก่อน ${mb(t0)} ล้านบาท${pwaGap.length ? ' · ไม่มีรายได้ กปภ. ' + pwaTxt(pwaGap) : ''}`, [cmpRow('YoY', t1, t0, { warn: pwaGap.length ? 'มีเดือนที่ไม่มีรายได้ กปภ. (หน้าแล้ง/สัญญาสิ้นสุด)' : null }), ['ปีก่อน', mb(t0) + ' ล้าน', 'v-mute']])}
         ${kpi('รายได้ไม่รวม กปภ.', mb(ex1), 'ล้านบาท', `ฐานธุรกิจต่อเนื่อง (ไม่นับน้ำขายส่ง กปภ. ที่สัญญาสิ้นสุด) · ปีก่อน ${mb(ex0)} ล้านบาท`, [cmpRow('YoY', ex1, ex0), ['ปีก่อน', mb(ex0) + ' ล้าน', 'v-mute']], 'accent')}
         ${kpi('ราคาเฉลี่ยต่อหน่วย', nf2.format(uAll1 ? wAll1 / uAll1 : 0), 'บาท/ลบ.ม.', 'รายได้ค่าน้ำ+บริการ ÷ ลบ.ม. ที่ออกใบแจ้งหนี้ ทุกกลุ่มที่มีหน่วยน้ำ', [['ปริมาณน้ำ', int(uAll1) + ' ลบ.ม.', 'v-mute']])}
         ${kpi('รายได้ต่อราย/เดือน (ลูกค้าทั่วไป)', int(cmGen1 ? g1.net / cmGen1 : 0), 'บาท', 'รายได้ลูกค้าทั่วไป ÷ จำนวนบิลรายเดือน', [cmpRow('YoY', cmGen1 ? g1.net / cmGen1 : 0, g0.cm ? g0.net / g0.cm : 0), ['ลูกค้าทั่วไป', int(g1.cust) + ' ราย', 'v-mute']])}
