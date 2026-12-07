@@ -1,4 +1,4 @@
--- ผู้ใช้น้ำ id 1363: เฉพาะมิเตอร์หอถัง 42472469 = T2.3 (Fix Rate 5 บาท) · มิเตอร์อื่นของรายเดียวกัน (มิเตอร์เก่าสำนักงาน อบต. 3576561) = T2 (คุณวิชาญยืนยัน 29/11/69)
+-- ผู้ใช้น้ำ id 1363: เฉพาะมิเตอร์หอถัง 42472469 = T2.3 (Fix Rate 5 บาท) · มิเตอร์อื่นของรายเดียวกัน (มิเตอร์เก่าสำนักงาน อบต. 3576561) = T2 (คุณวิชาญยืนยัน 29/11/69) · ใช้กฎหอถังเฉพาะบิลก่อน 31/03/69 (วันที่หอถังเริ่มมีทะเบียนของตัวเอง AR00C-03019…) — บิล BL2611200031 ของสำนักงานที่ใช้เลขมาตร 42472469 จึงนับเป็น T2
 -- สาขาของ BL งานขายที่ไม่ผูกสาขาใน WMS (คุณวิชาญยืนยัน 21/11/69): BL2611040002 = สาคู (1) · BL2605230004, BL2606100002 = ไม้ขาว (2)
 -- 01_sales_cube : ยอดขายสุทธิไม่รวม VAT + หน่วยน้ำ รายเดือน x สาขา x กลุ่มลูกค้า x แหล่งเอกสาร
 -- ฐานเวลา: วันที่ออกเอกสาร (ใบแจ้งหนี้ค่าน้ำ = record_invoices.issue_date, ใบแจ้งหนี้งานขาย = bill_invoice_fees.bill_date, ใบลดหนี้ = credit_notes.issue_date)
@@ -13,7 +13,7 @@ inv as (  -- ตัดแถวซ้ำที่เหมือนกันท�
   where i.status <> 'cancelled' and not exists (select 1 from vw_dash_credit_notes zr where zr.record_invoice_id = i.id and (coalesce(zr.status, '') <> 'cancelled' or zr.credit_note_number in ('CN2608210003', 'CN2608210004')) and zr.total >= i.total - 0.01) and i.issue_date between $1::date and $2::date
   order by i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit, i.id),
 w as (
-  select to_char(i.issue_date, 'YYYY-MM') m, i.branch_id, case when (i.customer_water_id = 1363 and ltrim(coalesce(i.meter_number, i.customer_meter_number, ''), '0') <> '42472469') then 'T2' else coalesce(cw.ty, '?') end ty, 'W' src,
+  select to_char(i.issue_date, 'YYYY-MM') m, i.branch_id, case when (i.customer_water_id = 1363 and (ltrim(coalesce(i.meter_number, i.customer_meter_number, ''), '0') <> '42472469' or i.issue_date >= date '2026-03-31')) then 'T2' else coalesce(cw.ty, '?') end ty, 'W' src,
          count(*) docs, sum(i.sum) wat, sum(i.sum_service) svc,
          sum(case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0
                   else i.discount * (i.sum + i.sum_service) / i.total_before_discount end) disc,
@@ -41,7 +41,7 @@ f as (
     and not exists (select 1 from record_invoices zd where zd.invoice_number = f.invoice_number and zd.customer_water_id = f.customer_water_id and zd.status <> 'cancelled')
   group by 1, 2, 3),
 c as (
-  select to_char(n.issue_date, 'YYYY-MM') m, n.branch_id, case when (n.customer_water_id = 1363 and exists (select 1 from record_invoices ri where ri.id = n.record_invoice_id and ltrim(coalesce(ri.meter_number, ri.customer_meter_number, ''), '0') <> '42472469')) then 'T2' else coalesce(cw.ty, '?') end ty, 'C' src,
+  select to_char(n.issue_date, 'YYYY-MM') m, n.branch_id, case when (n.customer_water_id = 1363 and exists (select 1 from record_invoices ri where ri.id = n.record_invoice_id and (ltrim(coalesce(ri.meter_number, ri.customer_meter_number, ''), '0') <> '42472469' or ri.issue_date >= date '2026-03-31'))) then 'T2' else coalesce(cw.ty, '?') end ty, 'C' src,
          count(*) docs, -sum(n.total * (n.sum + n.sum_service) / nullif(n.sum + n.sum_service + n.vat, 0)) wat, 0::numeric svc, 0::numeric disc, null::numeric units, null::numeric free_units, -sum(n.total - n.total * (n.sum + n.sum_service) / nullif(n.sum + n.sum_service + n.vat, 0)) vat_doc
   from vw_dash_credit_notes n left join cw on cw.id = n.customer_water_id
   where (coalesce(n.status, '') <> 'cancelled' or n.credit_note_number in ('CN2608210003', 'CN2608210004')) and not exists (select 1 from record_invoices zi where zi.id = n.record_invoice_id and n.total >= zi.total - 0.01) and n.issue_date between $1::date and $2::date
