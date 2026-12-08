@@ -120,6 +120,7 @@
     S.revCust = d.revenue_groups ? d.revenue_groups.cust.map((r) => Object.fromEntries(d.revenue_groups.cust_cols.map((c, i) => [c, r[i]]))) : [];
     // หน่วยน้ำรายเดือนรายผู้ใช้น้ำ (คำนวณตามช่วงเดือนที่เลือก) · u: ตัวเลข = ลบ.ม., 'L' = มีบิลระบบเดิมไม่มีหน่วย, ว่าง = ไม่มีบิล
     S.regMoo = d.reg_moo ? d.reg_moo.map : {};
+    S.regW = d.reg_watch || { regs: [], cols: [], rows: [], dcols: [], docs: [] }; S.regRows = d.reg_watch ? rowsOf(d.reg_watch) : [];
     S.cmMonths = d.cust_months ? d.cust_months.months : [];
     S.cm = d.cust_months ? rowsOf(d.cust_months).map((r) => ({ ...r, u: r.u.split(',').map((v) => (v === '' ? null : v === 'L' ? 'L' : +v)) })) : [];
     S.asofMonth = S.asof.slice(0, 7);
@@ -187,6 +188,7 @@
     ['สาขา (ตำบล)', 'ทุก KPI และกราฟ ยกเว้นที่ระบุ · สาขาและตำบลคือชุดเดียวกัน (ไม้ขาว, สาคู) · ตัวกรองหมู่จะแสดงเฉพาะหมู่ของตำบลที่เลือก', 'ข้อมูลเก่าที่สาขาปิดหรือไม่ระบุสาขา (ยอดเล็กน้อย) นับรวมเฉพาะใน “ทุกสาขา”'],
     ['ประเภทลูกค้า (เลือกได้หลายประเภท)', 'รายได้ ปริมาณน้ำ ลูกค้า ลูกหนี้ ลูกค้ารายใหญ่ ลูกค้าลดลง ยอดตามหมู่', 'ยอดรับชำระ · อัตราเก็บเงินรายรุ่น'],
     ['หมู่', 'ตารางยอดค่าน้ำตามหมู่ (หน้ารายได้และการใช้น้ำ) · ตารางรายได้แยกหมู่ (หน้ารายได้)', 'KPI และกราฟอื่นทั้งหมด (ใบแจ้งหนี้งานขาย/ใบลดหนี้/ใบเสร็จไม่มีข้อมูลหมู่)'],
+    ['ทะเบียน', 'หน้ารายได้และการใช้น้ำ: แสดงรายได้ ปริมาณน้ำ ใบแจ้งหนี้ และยอดค้างชำระของทะเบียนที่เลือก (ทะเบียนที่ฝ่ายกลยุทธ์ขอติดตาม เช่น AR00C-03022 หอถัง ม.5 ท่าเรือ)', 'หน้าอื่นทั้งหมด · ขณะเลือกทะเบียน ตัวกรองสาขา ประเภท และหมู่ไม่มีผล'],
     ['วันอ้างอิงลูกหนี้', 'ลูกหนี้คงค้าง อายุหนี้ ลูกหนี้รายใหญ่ อัตราเก็บเงินรายรุ่น (นับรับชำระถึงวันนี้)', 'รายได้และยอดรับชำระ (ใช้ช่วงเดือน)'],
   ];
   function initFilters() {
@@ -199,13 +201,14 @@
       S.types.map((t) => `<label class="msel-opt"><input type="checkbox" value="${esc(t)}"> ${esc(TY_NAME[t] || t)}</label>`).join('');
     initTySel();
     fillMoo();
+    $('f-reg').innerHTML = '<option value="">ทุกทะเบียน</option>' + (S.regW.regs || []).map((r) => `<option value="${esc(r.reg)}">${esc(r.reg)} · ${esc(r.name || '')}</option>`).join('');
     $('fx-body').innerHTML = '<table class="t small"><thead><tr><th>ตัวกรอง</th><th>มีผลกับ</th><th>ไม่มีผลกับ</th></tr></thead><tbody>' +
       FX.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('') + '</tbody></table>';
     const asofEl = $('f-asof');
     if (S.cfg.mode === 'snapshot') { asofEl.type = 'text'; asofEl.value = dLabel(S.asof) + ' (คงที่)'; asofEl.disabled = true; asofEl.title = 'โหมด snapshot: ลูกหนี้คำนวณได้เฉพาะ ณ วันที่ดึงข้อมูล'; }
     else asofEl.value = S.asof;
     restoreFilters();
-    ['f-from', 'f-to', 'f-ty', 'f-moo'].forEach((id) => $(id).addEventListener('change', onFilter));
+    ['f-from', 'f-to', 'f-ty', 'f-moo', 'f-reg'].forEach((id) => $(id).addEventListener('change', onFilter));
     $('f-br').addEventListener('change', () => { fillMoo(); onFilter(); });
     asofEl.addEventListener('change', async () => { if (!asofEl.value) return; await load(asofEl.value); initFilters(); render(); });
     $('f-reset').onclick = () => { setDefaults(); onFilter(); };
@@ -222,23 +225,23 @@
   function setDefaults() {
     const to = S.lastFull;
     const from = to.slice(0, 4) + '-01' >= S.months[0] ? to.slice(0, 4) + '-01' : S.months[0];
-    $('f-from').value = from; $('f-to').value = to; $('f-br').value = ''; $('f-ty').value = ''; fillMoo(); $('f-moo').value = '';
+    $('f-from').value = from; $('f-to').value = to; $('f-br').value = ''; $('f-ty').value = ''; fillMoo(); $('f-moo').value = ''; $('f-reg').value = '';
   }
   function restoreFilters() {
     setDefaults();
     try {
       const saved = JSON.parse(localStorage.getItem('hea-dash-f') || 'null');
-      if (saved) for (const k of ['f-from', 'f-to', 'f-br', 'f-ty', 'f-moo']) { const el = $(k), v = saved[k]; if (k === 'f-moo') fillMoo(); if (k === 'f-ty') { if (typeof v === 'string') el.value = v.split(',').filter((t) => S.types.includes(t)).join(','); continue; } if (el && v != null && [...el.options].some((o) => o.value === v)) el.value = v; }
+      if (saved) for (const k of ['f-from', 'f-to', 'f-br', 'f-ty', 'f-moo', 'f-reg']) { const el = $(k), v = saved[k]; if (k === 'f-moo') fillMoo(); if (k === 'f-ty') { if (typeof v === 'string') el.value = v.split(',').filter((t) => S.types.includes(t)).join(','); continue; } if (el && v != null && [...el.options].some((o) => o.value === v)) el.value = v; }
     } catch (e) { /* storage อาจใช้ไม่ได้ */ }
     readFilters();
   }
   function readFilters() {
     let from = $('f-from').value, to = $('f-to').value;
     if (from > to) { [from, to] = [to, from]; $('f-from').value = from; $('f-to').value = to; }
-    S.f = { from, to, br: $('f-br').value, ty: $('f-ty').value, moo: $('f-moo').value };
-    ['f-br', 'f-moo'].forEach((id) => $(id).classList.toggle('active', !!$(id).value));
+    S.f = { from, to, br: $('f-br').value, ty: $('f-ty').value, moo: $('f-moo').value, reg: $('f-reg').value };
+    ['f-br', 'f-moo', 'f-reg'].forEach((id) => $(id).classList.toggle('active', !!$(id).value));
     S.tySet = new Set(S.f.ty ? S.f.ty.split(',') : []); syncTySel();
-    try { localStorage.setItem('hea-dash-f', JSON.stringify({ 'f-from': from, 'f-to': to, 'f-br': S.f.br, 'f-ty': S.f.ty, 'f-moo': S.f.moo })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem('hea-dash-f', JSON.stringify({ 'f-from': from, 'f-to': to, 'f-br': S.f.br, 'f-ty': S.f.ty, 'f-moo': S.f.moo, 'f-reg': S.f.reg })); } catch (e) { /* ignore */ }
   }
   function onFilter() { readFilters(); render(); }
   const okBr = (b) => !S.f.br || b === S.f.br;
@@ -1288,7 +1291,7 @@
     salesov: { t: 'ภาพรวมการขาย', f: ['from', 'to', 'br', 'ty'], sub: 'Sales Cycle คำร้องขอใช้น้ำ ลูกค้าใหม่ และรายได้เฉลี่ยต่อบัญชี · Lead/Opportunity/Win Rate แสดงสถานะรอข้อมูล' },
     revenue: { t: 'รายได้ตามกลุ่มลูกค้า', f: ['from', 'to', 'br', 'ty', 'moo'], sub: 'รายได้ตามใบแจ้งหนี้ WMS แยกกลุ่มลูกค้า สาขา และหมู่' },
     usage: { t: 'การใช้น้ำเทียบปีก่อน', f: ['from', 'to', 'br', 'ty'], sub: 'ปริมาณน้ำของลูกค้าเดิมเทียบช่วงเดียวกันปีก่อน · ผู้ใช้น้ำที่ลดลง' },
-    sales: { t: 'รายได้และการใช้น้ำ', f: ['from', 'to', 'br', 'ty', 'moo'], sub: 'รายได้ ปริมาณน้ำ และราคาเฉลี่ยรายเดือนจาก WMS' },
+    sales: { t: 'รายได้และการใช้น้ำ', f: ['from', 'to', 'br', 'ty', 'moo', 'reg'], sub: 'รายได้ ปริมาณน้ำ และราคาเฉลี่ยรายเดือนจาก WMS' },
     customers: { t: 'ลูกค้า', f: ['from', 'to', 'br', 'ty'], sub: 'ลูกค้าที่ออกบิล ลูกค้าใหม่ คำร้องติดตั้ง และการคงอยู่ของลูกค้า' },
     collections: { t: 'การจัดเก็บและลูกหนี้', f: ['from', 'to', 'br', 'ty', 'asof'], sub: 'รับชำระตามใบเสร็จ WMS และอายุลูกหนี้ ณ วันอ้างอิง' },
     meter: { t: 'การจดมาตรและออกใบแจ้งหนี้', f: [], sub: 'ความคืบหน้าการจดมาตรรอบล่าสุด และการติดตามเอกสาร BL/IV ใน TRCLOUD' },
@@ -1470,7 +1473,57 @@
     return out.slice(0, 5);
   }
 
+  // ---------- ตัวกรองทะเบียน (21_reg_watch) — ฝ่ายกลยุทธ์ขอดูหอถัง ม.5 ท่าเรือ AR00C-03022 แยก (8/12/69) ----------
+  // ใช้แทนเนื้อหาหน้ารายได้และการใช้น้ำเมื่อเลือกทะเบียน · ตัวกรองสาขา/ประเภท/หมู่ไม่มีผลกับทะเบียนเดียว
+  const RW_ST = { pending: ['รอชำระ', 'warn'], paymented: ['ชำระแล้ว', 'up'], cancelled: ['ยกเลิก', 'na'] };
+  function regView(el) {
+    const W = S.regW, reg = S.f.reg, R = (W.regs || []).find((x) => x.reg === reg) || { reg, name: '' };
+    const { from, to } = S.f, months = monthsBetween(from, to);
+    const rows = S.regRows.filter((r) => r.reg === reg && inR(r.m, from, to));
+    const byM = (m) => rows.filter((r) => r.m === m);
+    const agg = (rs) => { const a = { wat: sum(rs, (r) => r.wat), svc: sum(rs, (r) => r.svc), disc: sum(rs, (r) => r.disc), cn: sum(rs, (r) => r.cn), units: sum(rs, (r) => r.units), free: sum(rs, (r) => r.free), docs: sum(rs, (r) => r.docs) }; a.gross = a.wat + a.svc; a.net = a.gross - a.disc + a.cn; return a; };
+    const cur = agg(rows);
+    const docs = (W.docs || []).map((d) => Object.fromEntries(W.dcols.map((c, i) => [c, d[i]]))).filter((d) => d.reg === reg);
+    const ar = (W.ar || []).find((x) => x.reg === reg) || { n: 0, ar: 0, overdue: 0 };
+    const pend = docs.filter((d) => d.status === 'pending'), od = pend.filter((d) => d.days_overdue > 0);
+    const oldest = od.length ? Math.max(...od.map((d) => d.days_overdue)) : 0;
+    setScope(`${esc(reg)} · ${mLabel(from)}${from !== to ? ' – ' + mLabel(to) : ''} · ไม่รวม VAT`);
+    const tile = (label, v, unit, sub, cls = '', vcls = '') => `<div class="card kpi ${cls}"><div class="k-top"><span class="label">${label}</span></div><div class="value ${vcls}">${v}<span class="unit">${unit}</span></div><div class="ksub">${sub}</div></div>`;
+    const avgP = cur.units ? cur.net / cur.units : null;
+    el.innerHTML = `
+      <div class="note-box" style="margin-bottom:16px"><span class="ic">ℹ</span><div><b>${esc(reg)} · ${esc(R.name)}</b> · ${esc(TY_NAME[R.ty] || R.ty || '')} · ตำบล${esc(R.br || '')}<br><span class="small">แสดงเฉพาะทะเบียนนี้ · ตัวกรองสาขา ประเภทลูกค้า และหมู่ไม่มีผลขณะเลือกทะเบียน · กด "ล้างตัวกรอง" หรือเลือก "ทุกทะเบียน" เพื่อกลับไปดูภาพรวม</span></div></div>
+      <div class="kpis">
+        ${tile('รายได้สุทธิ (ไม่รวม VAT)', mb(cur.net), 'ล้านบาท', `${int(cur.docs)} ใบแจ้งหนี้ · ค่าน้ำ ${baht(cur.wat)} · ค่าบริการ ${baht(cur.svc)} · ส่วนลด ${baht(cur.disc)} · ใบลดหนี้ ${baht(Math.abs(cur.cn))}`, 'target')}
+        ${tile('ปริมาณน้ำ', int(cur.units), 'ลบ.ม.', `เฉลี่ย ${int(months.length ? cur.units / months.length : 0)} ลบ.ม./เดือน`)}
+        ${tile('ราคาเฉลี่ย', avgP == null ? '–' : nf2.format(avgP), 'บาท/ลบ.ม.', R.ty === 'T2.3' ? 'หอถังสูง Fix Rate 5 บาท/ลบ.ม.' : 'รายได้สุทธิ ÷ ปริมาณน้ำ')}
+        ${tile('ค้างชำระทั้งหมด (รวม VAT)', baht(ar.ar), 'บาท', `${int(ar.n)} ใบรอชำระ · ณ ${dLabel(S.asof)} · ไม่ขึ้นกับช่วงเดือนที่เลือก`, ar.ar ? 'warn' : '')}
+        ${tile('เกินกำหนดชำระ', baht(ar.overdue || 0), 'บาท', od.length ? `${int(od.length)} ใบ · ค้างนานสุด ${int(oldest)} วัน (ครบกำหนด ${dLabel(ar.oldest_due)})` : 'ไม่มีใบเกินกำหนด', ar.overdue ? 'warn' : '', ar.overdue ? 'v-bad' : '')}
+      </div>
+      <div class="row" style="margin-top:16px">
+        ${card('c-rw-net', 'รายได้สุทธิรายเดือน', 'บาท ไม่รวม VAT · ตามวันที่ออกใบแจ้งหนี้', '', '<div class="chart" id="ch-rw-net"></div>', { table: 1 })}
+        ${card('c-rw-units', 'ปริมาณน้ำที่ออกใบแจ้งหนี้', 'ลบ.ม. ต่อเดือน', '', '<div class="chart" id="ch-rw-units"></div>', { table: 1 })}
+      </div>
+      <div class="row">
+        ${card('c-rw-docs', 'ใบแจ้งหนี้และสถานะการชำระ', `ทุกใบในช่วงข้อมูล รวมใบที่ยกเลิก · ยอดรวม VAT · วันค้าง นับถึง ${dLabel(S.asof)}`, '', '<div id="t-rw-docs"></div>', { csv: 1 })}
+      </div>`;
+    const ser = [{ name: 'รายได้สุทธิ', type: 'bar', barMaxWidth: 34, itemStyle: barStyle(C.navy), data: months.map((m) => round2(agg(byM(m)).net)) }];
+    chart($('ch-rw-net'), { xAxis: catAxis(months.map(mLabel)), yAxis: valAxis((v) => nf0.format(v / 1000) + 'k'), series: ser, tooltip: { ...chartTT(), formatter: ttMoney('b') } });
+    chartTable('c-rw-net', months.map(mLabel), ser.map((s) => ({ name: s.name, data: s.data })), 'b');
+    const us = [{ name: 'ปริมาณน้ำ', type: 'bar', barMaxWidth: 34, itemStyle: barStyle(C.sky), data: months.map((m) => agg(byM(m)).units) }];
+    chart($('ch-rw-units'), { xAxis: catAxis(months.map(mLabel)), yAxis: valAxis((v) => nf0.format(v)), series: us, tooltip: { ...chartTT(), formatter: ttMoney('u') } });
+    chartTable('c-rw-units', months.map(mLabel), us.map((s) => ({ name: s.name, data: s.data })), 'u');
+    const sumP = sum(pend, (d) => d.total);
+    $('t-rw-docs').innerHTML = docs.length ? table([
+      { h: 'ใบแจ้งหนี้', nw: 1, k: 'invoice' }, { h: 'วันที่ออก', nw: 1, f: (d) => dLabel(d.issue), v: (d) => d.issue }, { h: 'ครบกำหนด', nw: 1, f: (d) => dLabel(d.due), v: (d) => d.due },
+      { h: 'ลบ.ม.', n: 1, f: (d) => int(d.units) }, { h: 'ก่อน VAT', n: 1, f: (d) => baht(d.net), v: (d) => d.net }, { h: 'รวม VAT', n: 1, f: (d) => `<b>${baht(d.total)}</b>`, v: (d) => d.total },
+      { h: 'สถานะ', nw: 1, f: (d) => { const s = RW_ST[d.status] || [d.status, 'na']; return `<span class="pill ${s[1]}">${s[0]}</span>`; }, v: (d) => (RW_ST[d.status] || [d.status])[0] },
+      { h: 'เกินกำหนด', n: 1, f: (d) => (d.days_overdue > 0 ? `<span class="pill ${d.days_overdue > 90 ? 'down' : 'warn'}">${int(d.days_overdue)} วัน</span>` : '–'), v: (d) => d.days_overdue || '' },
+      { h: 'หมายเหตุ', f: (d) => (d.cancel_reason ? `<span class="small muted">${esc(d.cancel_reason)}</span>` : ''), v: (d) => d.cancel_reason || '' },
+    ], docs, ['รอชำระรวม', '', '', '', '', { h: `<b>${baht(sumP)}</b>`, v: round2(sumP) }, `${int(pend.length)} ใบ`, '', '']) : '<div class="state">ไม่มีใบแจ้งหนี้ของทะเบียนนี้</div>';
+  }
+
   function pSales(el) {
+    if (S.f.reg) return regView(el);
     const { from, to } = S.f;
     const months = monthsBetween(from, to);
     const cur = salesAgg(from, to);
