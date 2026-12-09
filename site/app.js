@@ -186,17 +186,21 @@
   const BR_ORDER = (b) => ({ 'ไม้ขาว': 1, 'สาคู': 2, 'นาเตย': 3, 'หล่อยูง': 4 }[b] || 9);
 
   // ประเภทรายได้ (ฝ่ายกลยุทธ์ขอ 9/12/69 แทนตัวกรองทะเบียน) · ส่วนลดและใบลดหนี้นับอยู่ใต้ "ค่าน้ำ" เพราะเกิดจากใบแจ้งหนี้ค่าน้ำ · ผลรวม 3 ประเภท = รายได้สุทธิ
-  const RT_OPTS = [['', 'ทั้งหมด'], ['water', 'ค่าน้ำ (หักส่วนลด/ใบลดหนี้)'], ['svc', 'ค่าบริการรายเดือน'], ['fee', 'งานขาย/บริการอื่น']];
-  const RT_NAME = Object.fromEntries(RT_OPTS);
+  const RT_OPTS = [['water', 'ค่าน้ำ (หักส่วนลด/ใบลดหนี้)'], ['svc', 'ค่าบริการรายเดือน'], ['fee', 'งานขาย/บริการอื่น']];
+  const RT_NAME = Object.fromEntries(RT_OPTS), RT_SHORT = { water: 'ค่าน้ำ', svc: 'ค่าบริการรายเดือน', fee: 'งานขาย/บริการอื่น' };
+  // เลือกได้หลายประเภท: ค่าเก็บใน #f-rt เป็น "water,svc" ('' หรือเลือกครบ 3 = ทั้งหมด)
+  const rtList = (v) => { const a = (v || '').split(',').filter((k) => RT_NAME[k]); return a.length === RT_OPTS.length ? [] : a; };
+  const rtLabel = (v) => rtList(v).map((k) => RT_SHORT[k]).join(' + ');
   // แยกยอดจากแถว sales_cube ตามประเภทรายได้ที่เลือก: คืน { gross, disc, cn, net }
   function rtSplit(rows, rt) {
     const s = (src, k) => sum(rows.filter((r) => src.includes(r.src)), (r) => r[k] || 0);
-    const water = s('WL', 'wat'), svc = s('W', 'svc'), fee = s('F', 'svc'), disc = s('W', 'disc'), cn = s('C', 'wat');
-    if (rt === 'water') return { gross: water, disc, cn, net: water - disc + cn };
-    if (rt === 'svc') return { gross: svc, disc: 0, cn: 0, net: svc };
-    if (rt === 'fee') return { gross: fee, disc: 0, cn: 0, net: fee };
-    return { gross: water + svc + fee, disc, cn, net: sum(rows, (r) => r.net) };
+    const P = { water: s('WL', 'wat'), svc: s('W', 'svc'), fee: s('F', 'svc') }, disc = s('W', 'disc'), cn = s('C', 'wat');
+    const sel = rtList(rt);
+    if (!sel.length) return { gross: P.water + P.svc + P.fee, disc, cn, net: sum(rows, (r) => r.net) };
+    const w = sel.includes('water'), gross = sum(sel, (k) => P[k]);
+    return { gross, disc: w ? disc : 0, cn: w ? cn : 0, net: gross - (w ? disc : 0) + (w ? cn : 0) };
   }
+  const rtSrc = (rt) => { const sel = rtList(rt); return sel.length ? [...new Set(sel.flatMap((k) => ({ water: ['W', 'L', 'C'], svc: ['W'], fee: ['F'] })[k]))] : ['W', 'L', 'C', 'F']; };
   const salesRows = (a, b) => S.sales.filter((r) => inR(r.m, a, b) && okBr(r.br) && okTy(r.ty));
 
   // ---------- filters ----------
@@ -218,7 +222,9 @@
       S.types.map((t) => `<label class="msel-opt"><input type="checkbox" value="${esc(t)}"> ${esc(TY_NAME[t] || t)}</label>`).join('');
     initTySel();
     fillMoo();
-    $('f-rt').innerHTML = RT_OPTS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
+    $('f-rt-pop').innerHTML = '<div class="msel-top"><button type="button" class="linkbtn" data-all="1">ทั้งหมด</button><button type="button" class="linkbtn" data-close="1">ปิด</button></div>' +
+      RT_OPTS.map(([k, t]) => `<label class="msel-opt"><input type="checkbox" value="${k}"> ${esc(t)}</label>`).join('');
+    initMsel('rt');
     $('fx-body').innerHTML = '<table class="t small"><thead><tr><th>ตัวกรอง</th><th>มีผลกับ</th><th>ไม่มีผลกับ</th></tr></thead><tbody>' +
       FX.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('') + '</tbody></table>';
     const asofEl = $('f-asof');
@@ -248,16 +254,16 @@
     setDefaults();
     try {
       const saved = JSON.parse(localStorage.getItem('hea-dash-f') || 'null');
-      if (saved) for (const k of ['f-from', 'f-to', 'f-br', 'f-ty', 'f-moo', 'f-rt']) { const el = $(k), v = saved[k]; if (k === 'f-moo') fillMoo(); if (k === 'f-ty') { if (typeof v === 'string') el.value = v.split(',').filter((t) => S.types.includes(t)).join(','); continue; } if (el && v != null && [...el.options].some((o) => o.value === v)) el.value = v; }
+      if (saved) for (const k of ['f-from', 'f-to', 'f-br', 'f-ty', 'f-moo', 'f-rt']) { const el = $(k), v = saved[k]; if (k === 'f-moo') fillMoo(); if (k === 'f-ty') { if (typeof v === 'string') el.value = v.split(',').filter((t) => S.types.includes(t)).join(','); continue; } if (k === 'f-rt') { if (typeof v === 'string') el.value = rtList(v).join(','); continue; } if (el && v != null && [...el.options].some((o) => o.value === v)) el.value = v; }
     } catch (e) { /* storage อาจใช้ไม่ได้ */ }
     readFilters();
   }
   function readFilters() {
     let from = $('f-from').value, to = $('f-to').value;
     if (from > to) { [from, to] = [to, from]; $('f-from').value = from; $('f-to').value = to; }
-    S.f = { from, to, br: $('f-br').value, ty: $('f-ty').value, moo: $('f-moo').value, rt: $('f-rt').value };
-    ['f-br', 'f-moo', 'f-rt'].forEach((id) => $(id).classList.toggle('active', !!$(id).value));
-    S.tySet = new Set(S.f.ty ? S.f.ty.split(',') : []); syncTySel();
+    S.f = { from, to, br: $('f-br').value, ty: $('f-ty').value, moo: $('f-moo').value, rt: rtList($('f-rt').value).join(',') };
+    ['f-br', 'f-moo'].forEach((id) => $(id).classList.toggle('active', !!$(id).value));
+    S.tySet = new Set(S.f.ty ? S.f.ty.split(',') : []); syncTySel(); syncRtSel();
     try { localStorage.setItem('hea-dash-f', JSON.stringify({ 'f-from': from, 'f-to': to, 'f-br': S.f.br, 'f-ty': S.f.ty, 'f-moo': S.f.moo, 'f-rt': S.f.rt })); } catch (e) { /* ignore */ }
   }
   function onFilter() { readFilters(); render(); }
@@ -270,8 +276,14 @@
     btn.textContent = !sel.length ? 'ทุกประเภท' : sel.length <= 2 ? tyLabel(v) : `${sel.length} ประเภท`;
     btn.title = sel.length ? tyLabel(v) : 'ทุกประเภท'; btn.classList.toggle('active', !!sel.length);
   }
-  function initTySel() {
-    const pop = $('f-ty-pop'), btn = $('f-ty-btn'), hid = $('f-ty');
+  function syncRtSel() {
+    const v = $('f-rt').value, sel = rtList(v), btn = $('f-rt-btn');
+    document.querySelectorAll('#f-rt-pop input[type=checkbox]').forEach((c) => { c.checked = sel.includes(c.value); });
+    btn.textContent = sel.length ? rtLabel(v) : 'ทั้งหมด'; btn.title = btn.textContent; btn.classList.toggle('active', !!sel.length);
+  }
+  function initTySel() { initMsel('ty'); }
+  function initMsel(k) {
+    const pop = $(`f-${k}-pop`), btn = $(`f-${k}-btn`), hid = $(`f-${k}`);
     if (btn.dataset.init) return; btn.dataset.init = '1';
     const open = (on) => { pop.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
     btn.addEventListener('click', (e) => { e.stopPropagation(); open(pop.hidden); });
@@ -1637,26 +1649,27 @@
     const { from, to } = S.f, rt = S.f.rt || '';
     const months = monthsBetween(from, to);
     const cur = { ...salesAgg(from, to), ...rtSplit(salesRows(from, to), rt) };
-    const rtDocs = rt ? sum(salesRows(from, to).filter((r) => (rt === 'fee' ? 'F' : rt === 'svc' ? 'W' : 'WLC').includes(r.src)), (r) => r.docs) : cur.docs;
-    setScope(`${mLabel(from)}${from !== to ? ' – ' + mLabel(to) : ''} · ไม่รวม VAT${rt ? ' · เฉพาะ' + RT_NAME[rt] : ''}`);
+    const rtSel = rtList(rt), rtL = rtLabel(rt), hasW = !rtSel.length || rtSel.includes('water');
+    const rtDocs = sum(salesRows(from, to).filter((r) => rtSrc(rt).includes(r.src)), (r) => r.docs);
+    setScope(`${mLabel(from)}${from !== to ? ' – ' + mLabel(to) : ''} · ไม่รวม VAT${rtSel.length ? ' · เฉพาะ' + rtL : ''}`);
     // สะพานตัวเลข: ก่อนส่วนลด − ส่วนลด − ใบลดหนี้ = สุทธิ (ใบลดหนี้เก็บเป็นค่าลบ จึงแสดงค่าสัมบูรณ์)
     const tile = (label, v, sub, cls = '', vcls = '') => `<div class="card kpi ${cls}"><div class="k-top"><span class="label">${label}</span></div><div class="value ${vcls}">${mb(v)}<span class="unit">ล้านบาท</span></div><div class="ksub">${sub}</div></div>`;
     el.innerHTML = `
       <section class="bridge" aria-label="จากรายได้ก่อนส่วนลดถึงรายได้สุทธิ">
-        ${tile('รายได้ก่อนส่วนลด', cur.gross, rt ? RT_NAME[rt].replace(/ \(.*\)/, '') + ' (ไม่รวม VAT)' : 'ค่าน้ำ + ค่าบริการ + งานขาย (ไม่รวม VAT)')}
+        ${tile('รายได้ก่อนส่วนลด', cur.gross, rtSel.length ? rtL + ' (ไม่รวม VAT)' : 'ค่าน้ำ + ค่าบริการ + งานขาย (ไม่รวม VAT)')}
         <div class="op" aria-hidden="true">−</div>
         ${tile('ส่วนลด', cur.disc, 'ส่วนลดในใบแจ้งหนี้ค่าน้ำ (รวมน้ำฟรี) ถอด VAT ตามสัดส่วน')}
         <div class="op" aria-hidden="true">−</div>
         ${tile('ใบลดหนี้', Math.abs(cur.cn), 'ลงตามวันที่ออก (รายงาน WMS ลงตามวันที่นำมาใช้)', '', 'v-bad')}
         <div class="op" aria-hidden="true">=</div>
-        ${tile(rt ? `รายได้สุทธิ: ${RT_NAME[rt].replace(/ \(.*\)/, '')}` : 'รายได้สุทธิ (ไม่รวม VAT)', cur.net, rt === 'svc' ? `จาก ${int(rtDocs)} ใบแจ้งหนี้ค่าน้ำ · ไม่รวม VAT` : rt === 'fee' ? `${int(rtDocs)} ใบแจ้งหนี้งานขาย · ไม่รวม VAT และเงินประกัน` : rt === 'water' ? `${int(rtDocs)} เอกสาร (แจ้งหนี้ค่าน้ำ + ใบลดหนี้) · ไม่รวม VAT · หักส่วนลดและใบลดหนี้แล้ว` : `${int(cur.docs)} เอกสาร (แจ้งหนี้ค่าน้ำ + งานขาย + ใบลดหนี้) · ไม่รวม VAT และเงินประกัน · หักใบลดหนี้แล้ว`, 'target')}
+        ${tile(rtSel.length ? `รายได้สุทธิ: ${rtL}` : 'รายได้สุทธิ (ไม่รวม VAT)', cur.net, rtSel.length ? `${int(rtDocs)} เอกสาร${rtSel.includes('fee') ? ' (รวมใบแจ้งหนี้งานขาย)' : ''} · ไม่รวม VAT${hasW ? ' · หักส่วนลดและใบลดหนี้แล้ว' : ' · ไม่มีส่วนลด/ใบลดหนี้ในประเภทที่เลือก'}` : `${int(cur.docs)} เอกสาร (แจ้งหนี้ค่าน้ำ + งานขาย + ใบลดหนี้) · ไม่รวม VAT และเงินประกัน · หักใบลดหนี้แล้ว`, 'target')}
       </section>
       <div class="row">
         ${card('c-comp', 'รายได้สุทธิรายเดือน ตามประเภทรายได้', 'ล้านบาท · ใบลดหนี้และส่วนลดแสดงเป็นค่าติดลบใต้เส้น 0', APPLY_SALES + ' · ประเภทรายได้', '<div class="chart" id="ch-comp"></div>', { table: 1, min: 520, foot: [lossHit(months) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(months).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="warn-line">⚠ ${esc(t)}</span>`).join('') })}
         ${card('c-units', 'ปริมาณน้ำที่ออกใบแจ้งหนี้', 'พัน ลบ.ม. · ปริมาณขาย + ปริมาณน้ำฟรี · ลูกค้ารายใหญ่ระบบเดิม (ก่อน มี.ค. 69) ไม่มีข้อมูลหน่วย', APPLY_SALES, '<div class="chart" id="ch-units"></div>', { table: 1, min: 520, foot: [lossHit(months) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(months).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="warn-line">⚠ ${esc(t)}</span>`).join('') })}
       </div>
       <div class="row">
-        ${card('c-type', 'รายได้สุทธิตามประเภทลูกค้า', `ล้านบาท · ประเภทตามทะเบียนผู้ใช้น้ำปัจจุบัน${rt ? ' · เฉพาะ' + RT_NAME[rt] : ''}`, 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า · ประเภทรายได้', '<div id="t-type"></div>', { csv: 1, min: 560 })}
+        ${card('c-type', 'รายได้สุทธิตามประเภทลูกค้า', `ล้านบาท · ประเภทตามทะเบียนผู้ใช้น้ำปัจจุบัน${rtSel.length ? ' · เฉพาะ' + rtL : ''}`, 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า · ประเภทรายได้', '<div id="t-type"></div>', { csv: 1, min: 560 })}
         ${card('c-moo2', 'ยอดค่าน้ำตามหมู่', 'ล้านบาท · เฉพาะใบแจ้งหนี้ค่าน้ำ (ไม่รวมงานขาย ใบลดหนี้ และลูกค้ารายใหญ่ระบบเดิม) · แต่ละตำบลแสดงเฉพาะหมู่ของตัวเอง', 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า · หมู่', '<div id="t-moo2"></div>', { csv: 1, min: 560, foot: 'หมู่ตามทะเบียนผู้ใช้น้ำ (ที่ตั้งมาตร) ถ้าทะเบียนไม่ระบุหรือตำบลไม่ตรงจึงใช้ที่อยู่ในใบแจ้งหนี้ แล้วจึงชื่อพื้นที่จดมาตร · “ไม่ระบุหมู่” = ทะเบียนและใบแจ้งหนี้ไม่มีเลขหมู่ในตำบลไม้ขาว/สาคู · ยังไม่ใช้ DMA เพราะการผูก DMA ในทะเบียนยังไม่ครบ' })}
       </div>
       <div class="row">
@@ -1668,7 +1681,7 @@
       ['งานขาย/บริการอื่น', C.oliveChart, (m) => salesAgg(m, m).fee, 'fee'],
       ['ส่วนลด', C.disc, (m) => -salesAgg(m, m).disc, 'water'],
       ['ใบลดหนี้', C.neutral, (m) => salesAgg(m, m).cn, 'water'],
-    ].filter((x) => !rt || x[3] === rt).map(([name, color, f]) => ({ name, type: 'bar', stack: 'c', barMaxWidth: 34, itemStyle: barStyle(color), data: months.map((m) => round2(f(m))) }));
+    ].filter((x) => !rtSel.length || rtSel.includes(x[3])).map(([name, color, f]) => ({ name, type: 'bar', stack: 'c', barMaxWidth: 34, itemStyle: barStyle(color), data: months.map((m) => round2(f(m))) }));
     chart($('ch-comp'), { legend: { ...chartLegend(), type: 'scroll' }, xAxis: catAxis(months.map((m) => mLabel(m) + (m === LOSS_M || (tankMark(m) && okHT()) ? ' ⚠' : ''))), yAxis: valAxis(), series: comp, tooltip: { ...chartTT(), formatter: ttMoney() } });
     chartTable('c-comp', months.map(mLabel), comp.map((s) => ({ name: s.name, data: s.data })));
     const us = [
