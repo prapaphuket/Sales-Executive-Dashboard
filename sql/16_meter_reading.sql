@@ -1,4 +1,5 @@
 -- 16_meter_reading : ความคืบหน้าการจดมาตรรายรอบ (หน้า "การจดมาตร")
+-- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- ตารางต้นทาง: water_meter_records (รายการจดหน่วยน้ำ; resp_date = วันแรกของรอบ) + record_invoices.water_meter_record_id
 -- นิยามตาม "แผงควบคุมงานอ่านมาตร" ของ WMS:
 --   ทะเบียน   = ผู้ใช้น้ำสถานะ active (สถานะปัจจุบัน — ระบบไม่เก็บประวัติสถานะรายวัน)
@@ -13,7 +14,7 @@ with rec as (
   where r.status <> 'cancelled' and r.resp_date >= $1::date and r.resp_date <= $2::date
 ),
 cur as (select max(rnd) rnd from rec),
-cw as (select c.id, c.registration_number reg, c.personal_type, c.status, c.branch_id, c.meter_reading_area_id area, split_part(t.name, ' - ', 1) ty
+cw as (select c.id, c.registration_number reg, c.personal_type, c.status, c.branch_id, c.meter_reading_area_id area, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty
        from vw_dash_customer_waters c left join customer_water_types t on t.id = case when c.id = 1363 then 11 else c.type_id end),
 -- ชื่อ: ใบแจ้งหนี้ล่าสุด → ถ้ายังไม่เคยมีบิลใช้ชื่อในทะเบียน customer_waters.name (อ่านเฉพาะ id, name)
 nm as (select w.id cw, coalesce(i.customer_name, nullif(trim(w.name), '')) customer_name from customer_waters w

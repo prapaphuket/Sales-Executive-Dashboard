@@ -1,4 +1,5 @@
 -- ผู้ใช้น้ำ id 1363: เฉพาะมิเตอร์หอถัง 42472469 = T2.3 (Fix Rate 5 บาท) · มิเตอร์อื่นของรายเดียวกัน (มิเตอร์เก่าสำนักงาน อบต. 3576561) = T2 (คุณวิชาญยืนยัน 29/11/69) · ใช้กฎหอถังเฉพาะบิลก่อน 31/03/69 (วันที่หอถังเริ่มมีทะเบียนของตัวเอง AR00C-03019…) — บิล BL2611200031 ของสำนักงานที่ใช้เลขมาตร 42472469 จึงนับเป็น T2
+-- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- สาขาของ BL งานขายที่ไม่ผูกสาขาใน WMS (คุณวิชาญยืนยัน 21/11/69): BL2611040002 = สาคู (1) · BL2605230004, BL2606100002 = ไม้ขาว (2)
 -- 01_sales_cube : ยอดขายสุทธิไม่รวม VAT + หน่วยน้ำ รายเดือน x สาขา x กลุ่มลูกค้า x แหล่งเอกสาร
 -- ฐานเวลา: วันที่ออกเอกสาร (ใบแจ้งหนี้ค่าน้ำ = record_invoices.issue_date, ใบแจ้งหนี้งานขาย = bill_invoice_fees.bill_date, ใบลดหนี้ = credit_notes.issue_date)
@@ -6,7 +7,7 @@
 -- src: W = ค่าน้ำ+ค่าบริการ (ใบแจ้งหนี้ค่าน้ำ) | L = ค่าน้ำลูกค้ารายใหญ่จากใบแจ้งหนี้ระบบเดิม (INT/IMK) | F = งานขายและบริการอื่น | C = ใบลดหนี้ (ติดลบ)
 -- ใบลดหนี้ ทอท. CN2608210003/CN2608210004 ถูกยกเลิกใน WMS 12/11/69 (รอบัญชียืนยัน) → ใช้สถานะก่อนยกเลิก (นับเป็นใบลดหนี้ที่ใช้งาน) ตามที่คุณวิชาญตัดสิน 21/11/69
 with big as (select unnest(array[4, 2438, 1363]) cw),  -- กปภ. AR00C-00029, ทอท. AR00C-02663, อบต.ไม้ขาว/หอถัง (เดิม NT63020004)
-cw as (select c.id, c.branch_id, c.dma_id, split_part(t.name, ' - ', 1) ty from vw_dash_customer_waters c left join customer_water_types t on t.id = case when c.id = 1363 then 11 else c.type_id end),
+cw as (select c.id, c.branch_id, c.dma_id, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty from vw_dash_customer_waters c left join customer_water_types t on t.id = case when c.id = 1363 then 11 else c.type_id end),
 inv as (  -- ตัดแถวซ้ำที่เหมือนกันทุกค่า (เลขเอกสาร ลูกค้า วันที่ ยอด หน่วย) เหลือแถวเดียว
   select distinct on (i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit) i.*
   from record_invoices i

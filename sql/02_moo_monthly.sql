@@ -1,4 +1,5 @@
 -- ผู้ใช้น้ำ id 1363: เฉพาะมิเตอร์หอถัง 42472469 = T2.3 (Fix Rate 5 บาท) · มิเตอร์อื่นของรายเดียวกัน (มิเตอร์เก่าสำนักงาน อบต. 3576561) = T2 (คุณวิชาญยืนยัน 29/11/69)
+-- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- 02_moo_monthly : ยอดขายค่าน้ำ (ใบแจ้งหนี้ค่าน้ำเท่านั้น) และหน่วยน้ำ รายเดือน x สาขา x ประเภท x หมู่
 -- ใช้แทน 02_dma_monthly (การผูก DMA ในทะเบียนยังไม่ครบ จึงยังไม่ใช้ DMA ในรายงาน)
 -- หมู่: อ่านจากที่อยู่ในใบแจ้งหนี้ล่าสุดของผู้ใช้น้ำ (ข้อความ "หมู่ที่/หมู่/ม.") เหมือน 13_revenue_groups
@@ -9,7 +10,7 @@
 with addr as (select distinct on (customer_water_id) customer_water_id cw, customer_address a from record_invoices
          where status <> 'cancelled' and customer_water_id is not null order by customer_water_id, issue_date desc, id desc),
 cw as (
-  select c.id, split_part(t.name, ' - ', 1) ty,
+  select c.id, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty,
          case when wt.sub_district in ('ไม้ขาว', 'ใม้ขาว', 'สาคู', 'สาคุ') and wt.moo ~ '^\s*\d{1,2}\s*$' then 'หมู่ ' || trim(wt.moo)::int
               when wt.registration_number = 'AR00C-02708' then 'หมู่ 3'   -- ภูเก็ตไพล (หมู่บ้านบูกิตตา): ไม้ขาว หมู่ 3 ตามหมุดพิกัด (ยืนยัน 11/11/69)
               when m.moo is not null and (m.tb is null or m.tb in ('ไม้ขาว', 'ใม้ขาว', 'สาคู', 'สาคุ')) then 'หมู่ ' || m.moo::int
@@ -28,7 +29,7 @@ inv as (
   from record_invoices i where i.status <> 'cancelled' and not exists (select 1 from vw_dash_credit_notes zr where zr.record_invoice_id = i.id and (coalesce(zr.status, '') <> 'cancelled' or zr.credit_note_number in ('CN2608210003', 'CN2608210004')) and zr.total >= i.total - 0.01) and i.issue_date between $1::date and $2::date
   order by i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit, i.id),
 x as (
-  select to_char(i.issue_date, 'YYYY-MM') m, coalesce(b.name, 'ไม่ระบุ') br, case when (i.customer_water_id = 1363 and ltrim(coalesce(i.meter_number, i.customer_meter_number, ''), '0') <> '42472469') then 'T2' else coalesce(cw.ty, '?') end ty, coalesce(cw.moo, 'ไม่ระบุหมู่') moo, count(*) docs,
+  select to_char(i.issue_date, 'YYYY-MM') m, coalesce(b.name, 'ไม่ระบุ') br, case when (i.customer_water_id = 1363 and (ltrim(coalesce(i.meter_number, i.customer_meter_number, ''), '0') <> '42472469' or i.issue_date >= date '2026-03-31')) then 'T2' else coalesce(cw.ty, '?') end ty, coalesce(cw.moo, 'ไม่ระบุหมู่') moo, count(*) docs,
          sum(i.sum + i.sum_service - case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0
                   else i.discount * (i.sum + i.sum_service) / i.total_before_discount end) net,
          sum(i.water_unit) units, count(distinct i.customer_water_id) cust

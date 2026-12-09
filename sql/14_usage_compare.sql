@@ -1,11 +1,12 @@
 -- 14_usage_compare : การใช้น้ำ (ลบ.ม.) 4 เดือนเต็มล่าสุด เทียบช่วงเดียวกันปีก่อน รายผู้ใช้น้ำ (ลูกค้าทั่วไป ไม่รวม กปภ./ทอท./หอถัง อบต.)
+-- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- + ปริมาณน้ำรายเดือนของลูกค้าเดิม (มีบิลก่อนปีนี้) + ตรวจทะเบียนเทียบการออกบิล
 -- $2::date = วันอ้างอิง ($1 รับไว้ให้รูปแบบเดียวกับไฟล์อื่น)
 -- ใบลดหนี้ ทอท. CN2608210003/CN2608210004 ถูกยกเลิกใน WMS 12/11/69 (รอบัญชียืนยัน) → ใช้สถานะก่อนยกเลิก (นับเป็นใบลดหนี้ที่ใช้งาน) ตามที่คุณวิชาญตัดสิน 21/11/69
 with p as (select (date_trunc('month', $2::date) - interval '1 day')::date e1, $1::date dummy),
 w as (select (date_trunc('month', e1) - interval '3 months')::date s1, e1, (date_trunc('month', e1) - interval '15 months')::date s0, (e1 - interval '1 year')::date e0,
              date_trunc('year', e1)::date ys, (date_trunc('year', e1) - interval '1 year')::date ys0 from p),
-cw as (select c.id, c.registration_number reg, c.status, c.personal_type, c.branch_id, split_part(t.name, ' - ', 1) ty
+cw as (select c.id, c.registration_number reg, c.status, c.personal_type, c.branch_id, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty
        from vw_dash_customer_waters c left join customer_water_types t on t.id = case when c.id = 1363 then 11 else c.type_id end),
 gen as (select * from cw where coalesce(ty, '?') not in ('T2.2', 'T3.1')),   -- หอถัง อบต. (T2.3) นับเป็นลูกค้าทั่วไป (11/11/69)
 first_bill as (select customer_water_id cw, min(issue_date) fb, max(issue_date) lb from record_invoices where status <> 'cancelled' group by 1),

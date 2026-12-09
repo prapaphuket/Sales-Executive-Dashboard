@@ -1,4 +1,5 @@
 -- 04_top_customers : ลูกค้าตามยอดขายสุทธิ 12 เดือนล่าสุดที่ครบเดือน เทียบ 12 เดือนก่อนหน้า + หนี้เกินกำหนด ณ วันอ้างอิง
+-- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- ชื่อลูกค้าแสดงเต็ม (ลูกค้ายินยอมเปิดเผยชื่อตอนสมัครใช้น้ำ) · ไม่แสดงเลขบัตร โทร ที่อยู่
 -- ใบลดหนี้ ทอท. CN2608210003/CN2608210004 ถูกยกเลิกใน WMS 12/11/69 (รอบัญชียืนยัน) → ใช้สถานะก่อนยกเลิก (นับเป็นใบลดหนี้ที่ใช้งาน) ตามที่คุณวิชาญตัดสิน 21/11/69
 with big as (select unnest(array[4, 2438, 1363]) cw),
@@ -33,7 +34,7 @@ select json_build_object('ds', 'top_customers',
   'cols', json_build_array('rk','cw','reg','name','br','ty','net','prev','units','ar','overdue','status'),
   'rows', (select json_agg(json_build_array(r.rk, r.cw, c.registration_number,
             coalesce(nm.customer_name, '–'),
-            coalesce(b.name, 'ไม่ระบุ'), coalesce(split_part(t.name, ' - ', 1), '?'), round(r.net, 2), round(r.prev, 2), round(r.units, 0),
+            coalesce(b.name, 'ไม่ระบุ'), coalesce(case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end, '?'), round(r.net, 2), round(r.prev, 2), round(r.units, 0),
             round(coalesce(ar.ar, 0), 2), round(coalesce(ar.overdue, 0), 2), c.status) order by r.rk)
            from ranked r left join vw_dash_customer_waters c on c.id = r.cw left join customer_water_types t on t.id = case when c.id = 1363 then 11 else c.type_id end
            left join branches b on b.id = c.branch_id left join nm on nm.cw = r.cw left join ar on ar.cw = r.cw where r.rk <= 15));

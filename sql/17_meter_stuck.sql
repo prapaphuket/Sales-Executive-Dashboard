@@ -1,4 +1,5 @@
 -- 17_meter_stuck : มิเตอร์ที่จดได้เลขเดิมซ้ำ (ใช้ 0 ลบ.ม.) ติดต่อกันหลายรอบ — สำรวจมิเตอร์ไม่หมุน / น้ำสูญเสียเชิงพาณิชย์
+-- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- ตารางต้นทาง: water_meter_records (1 รายการล่าสุดต่อทะเบียนต่อรอบ; รอบ = เดือนของ resp_date) · มีข้อมูลจดตั้งแต่ ส.ค. 2568
 --   ใช้ 0 = sum_unit = 0 (เลขมาตรครั้งนี้ = ครั้งก่อน)
 --   streak = จำนวนรอบล่าสุดที่ใช้ 0 ติดต่อกัน นับย้อนจากรอบล่าสุด (รอบที่ไม่มีการจด = ตัดสาย)
@@ -23,7 +24,7 @@ st as materialized (
          coalesce(min(rn) filter (where u is null or u > 0 or gap <> rn - 1) - 1, count(*)) streak,
          max(rnd) filter (where u > 0) last_use
   from r group by cw having max(gap) filter (where rn = 1) = 0),
-cw as (select c.id, c.registration_number reg, c.status, c.branch_id, c.meter_reading_area_id area, split_part(t.name, ' - ', 1) ty
+cw as (select c.id, c.registration_number reg, c.status, c.branch_id, c.meter_reading_area_id area, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty
        from vw_dash_customer_waters c left join customer_water_types t on t.id = case when c.id = 1363 then 11 else c.type_id end),
 sel as materialized (select st.cw, st.streak, st.n_rounds, st.last_use, max(r.cu) filter (where r.rn = 1) cu,
                round(avg(r.u) filter (where r.rn > st.streak and r.rn <= st.streak + 6 and r.u > 0), 1) avg_before

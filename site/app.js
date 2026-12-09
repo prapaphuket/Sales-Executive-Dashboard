@@ -48,7 +48,10 @@
   const LOSS_M = '2023-05';
   const LOSS_TXT = 'พ.ค. 66 ข้อมูลไม่ครบ — ข้อมูลระบบเดิมเสียหาย กู้คืนบิลได้บางส่วน (2,196 จากปกติราว 2,600 ใบ/เดือน) ยอดเดือนนี้และการเปรียบเทียบกับเดือนนี้ต่ำกว่าความจริง';
   const lossHit = (ms) => ms.includes(LOSS_M);
-  const TY_NAME = { T1: 'T1', T2: 'T2', 'T2.1': 'T2.1 ตำรวจภูธรภาค 8', 'T2.2': 'T2.2 กปภ.', 'T2.3': 'T2.3 อบต. (หอถังสูง)', T3: 'T3', 'T3.1': 'T3.1 ทอท.', 'ชั่วคราว-ไม้ขาว': 'ชั่วคราว', '?': 'ไม่ระบุ/รอตรวจสอบ' };
+  const TY_NAME = { T1: 'T1', T2: 'T2', 'T2.1': 'T2.1 ตำรวจภูธรภาค 8', 'T2.2': 'T2.2 กปภ.', 'T2.3': 'T2.3 อบต. (หอถังสูง ยกเว้น ม.5)', 'T2.3M5': 'T2.3 หอถัง ม.5 ท่าเรือ', T3: 'T3', 'T3.1': 'T3.1 ทอท.', 'ชั่วคราว-ไม้ขาว': 'ชั่วคราว', '?': 'ไม่ระบุ/รอตรวจสอบ' };
+  // หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกเป็นประเภท T2.3M5 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · กราฟ/ยอดรวมกลุ่มหอถังยังรวมทั้ง 2 ประเภท
+  const HT_TYS = ['T2.3', 'T2.3M5'];
+  const okHT = () => HT_TYS.some((t) => okTy(t));
   // qr = ลูกค้าสแกน QR บนใบแจ้งหนี้ จ่ายผ่านแอปธนาคาร (ระบบบันทึกใบเสร็จเอง) · ยืนยัน 11/11/69
   const CH_NAME = { qr: 'สแกน QR (แอปธนาคาร)', epay: 'E-Payment', transfer: 'โอน', direct: 'ชำระตรง (พนักงานบันทึก)', cash: 'เงินสด', cheque: 'เช็ค', scan: 'สแกน QR', zero: 'ไม่มีการชำระ (ยอด 0)', '?': 'ไม่ระบุ' };
   const KIND_NAME = { water: 'ค่าน้ำ', water_legacy: 'ค่าน้ำ', fee: 'งานขาย/บริการ', bond: 'เงินประกัน' };
@@ -469,7 +472,7 @@
       if (r.ty === 'T2.2') return { k: 'pwa', cls: 'info-line', t: 'สัญญาขายส่ง กปภ. สิ้นสุดแล้ว — ทะเบียนยังเป็นสถานะใช้งาน' };
       if (r.reg === MORGAN) return { k: 'manual', cls: 'warn-line', t: 'หมู่บ้านมอร์แกน — ใช้น้ำจริง จดหน่วยแบบแมนนวล ยังไม่ลงใน WMS · รอผู้บริหารพิจารณาวิธีลงระบบ' };
       if (r.binv) return { k: 'billed', cls: 'info-line', t: `ออกใบแจ้งหนี้รอบนี้แล้ว ${dLabel(r.binv)} ตามแบบฟอร์มของสัญญา (ไม่ผ่านการจดมาตรในระบบ)` };
-      if (['T2.3', 'T3.1'].includes(r.ty) && !r.last) return { k: 'contract', cls: 'warn-line', t: `${r.ty === 'T2.3' ? 'หอถัง อบต.' : 'ลูกค้าสัญญา'} ไม่เคยจดผ่านระบบ และยังไม่มีใบแจ้งหนี้รอบนี้${r.inst ? ` · ติดตั้งมาตร ${dLabel(r.inst)}` : ''}${r.ncx ? ` · ใบแจ้งหนี้ถูกยกเลิก ${int(r.ncx)} ใบ (ล่าสุด ${dLabel(r.lcx)})` : ''} — ควรตรวจสอบ` };
+      if (['T2.3', 'T2.3M5', 'T3.1'].includes(r.ty) && !r.last) return { k: 'contract', cls: 'warn-line', t: `${HT_TYS.includes(r.ty) ? 'หอถัง อบต.' : 'ลูกค้าสัญญา'} ไม่เคยจดผ่านระบบ และยังไม่มีใบแจ้งหนี้รอบนี้${r.inst ? ` · ติดตั้งมาตร ${dLabel(r.inst)}` : ''}${r.ncx ? ` · ใบแจ้งหนี้ถูกยกเลิก ${int(r.ncx)} ใบ (ล่าสุด ${dLabel(r.lcx)})` : ''} — ควรตรวจสอบ` };
       if (!r.last) return { k: 'never', cls: 'warn-line', t: `ยังไม่เคยจด${r.inst ? ` ทั้งที่ติดตั้งมาตรตั้งแต่ ${dLabel(r.inst)}` : ` (ลงทะเบียน ${dLabel(r.regd)})`}` };
       return { k: 'late', cls: '', t: `จดล่าสุด ${dLabel(r.last)}` };
     };
@@ -665,7 +668,7 @@
   }
   // ================= หน้าเพิ่มตามโจทย์ CEO (21/11/69) =================
   // หลัก: แต่ละหน้าทำงานได้แม้แหล่งอื่นยังไม่มีข้อมูล · ค่าที่ยังไม่มีแหล่งยืนยัน = "รอข้อมูล" / "รอยืนยัน" (ไม่ใช้ 0 แทน)
-  const NEWX_CEO = ['T2.2', 'T2.3', 'T3.1'];   // ลูกค้าสัญญา/ย้ายระบบ ไม่นับเป็นลูกค้าใหม่ (นิยามเดียวกับหน้าลูกค้า)
+  const NEWX_CEO = ['T2.2', 'T2.3', 'T2.3M5', 'T3.1'];   // ลูกค้าสัญญา/ย้ายระบบ ไม่นับเป็นลูกค้าใหม่ (นิยามเดียวกับหน้าลูกค้า)
   const TODAY_BKK = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
   const dShort = (d) => (d ? dLabel(d) : '–');
   const daysBetween = (a, b) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 86400000);
@@ -685,154 +688,247 @@
     const rows = F.rows.map(([code, m, net, n]) => ({ code, m, net, n, grp: (acc[code] || {}).grp || 'other' }));
     return { F, acc, rows };
   }
-  // ---------- การเงิน: งบกำไรขาดทุนจาก TRCLOUD (data/pl.json จาก scripts/pl_build.py) ----------
-  // แท็บแบบหน้า PSG: Financial Summary · Management P&L · YTD งวดบัญชี · ยอดบิล WMS และต้นทุน (มุมมองเดิม)
-  // ปี 2568 ใน TRCLOUD ของ HEA เป็น 0 → ด้านบัญชีไม่เทียบ YoY · ปริมาณขาย/ยอดออกบิลเทียบปีก่อนจาก WMS
-  const FIN_TABS = [['sum', 'Financial Summary'], ['pnl', 'Management P&L'], ['ytd', 'YTD งวดบัญชี'], ['wms', 'ยอดบิล WMS และต้นทุน']];
+  // ---------- การเงิน: งบกำไรขาดทุน 2 แหล่ง + กระทบยอด 3 แหล่ง ----------
+  // แหล่งหลัก = งบฝ่ายบัญชี (data/pl_acct.json จาก scripts/acct_pl_import.py · ปิดงวดและปรับปรุงแล้ว · มีปีก่อนให้เทียบ)
+  // แหล่งรอง = TRCLOUD A3 (data/pl.json จาก scripts/pl_build.py · ผลเบื้องต้นก่อนปิดงวด)
+  // แท็บกระทบยอด: WMS (ยอดออกบิล) · TRCLOUD · งบบัญชี รายเดือน พร้อมส่วนต่าง — ฝ่ายกลยุทธ์ขอ 9/12/69
+  const FIN_TABS = [['sum', 'Financial Summary'], ['pnl', 'Management P&L'], ['ytd', 'YTD งวดบัญชี'], ['rec', 'กระทบยอด 3 แหล่ง'], ['wms', 'ยอดบิล WMS และต้นทุน']];
+  const FIN_SRC = [['acct', 'งบฝ่ายบัญชี'], ['trc', 'TRCLOUD']];
   const PLG = ['rev_sales', 'rev_other', 'cos', 'sell', 'rm', 'admin', 'dep', 'int', 'tax'];
-  function plAgg() {
-    const P = S.d.pl; if (!P || !P.accounts || !P.months || !P.months.length) return null;
-    const ms = P.months, G = {};
-    PLG.forEach((k) => { G[k] = {}; ms.forEach((m) => { G[k][m] = 0; }); });
-    // TRCLOUD: รายได้เป็นบวก ค่าใช้จ่ายเป็นลบ → กลับเครื่องหมายค่าใช้จ่ายให้เป็นบวก
-    P.accounts.forEach((a) => { if (G[a.grp]) a.v.forEach((v, i) => { G[a.grp][ms[i]] += a.grp.startsWith('rev') ? v : -v; }); });
-    const f = (fn) => Object.fromEntries(ms.map((m) => [m, fn(m)])), g = (k, m) => G[k][m], L = {};
+  const mkL = (ms, g) => {   // g(k, m) → ยอดของกลุ่ม (ค่าใช้จ่ายเป็นบวก)
+    const f = (fn) => Object.fromEntries(ms.map((m) => [m, fn(m)])), L = {};
     L.sales = f((m) => g('rev_sales', m)); L.other = f((m) => g('rev_other', m)); L.income = f((m) => L.sales[m] + L.other[m]);
     L.cogs = f((m) => g('cos', m)); L.gm = f((m) => L.income[m] - L.cogs[m]);
     L.sell = f((m) => g('sell', m)); L.rm = f((m) => g('rm', m)); L.admin = f((m) => g('admin', m)); L.sga = f((m) => L.sell[m] + L.rm[m] + L.admin[m]);
     L.ebitda = f((m) => L.gm[m] - L.sga[m]); L.dep = f((m) => g('dep', m)); L.ebit = f((m) => L.ebitda[m] - L.dep[m]);
     L.int = f((m) => g('int', m)); L.ebt = f((m) => L.ebit[m] - L.int[m]); L.tax = f((m) => g('tax', m)); L.np = f((m) => L.ebt[m] - L.tax[m]);
-    return { P, ms, L };
+    return L;
+  };
+  function plAggTrc() {
+    const P = S.d.pl; if (!P || !P.accounts || !P.months || !P.months.length) return null;
+    const ms = P.months, G = {};
+    PLG.forEach((k) => { G[k] = {}; ms.forEach((m) => { G[k][m] = 0; }); });
+    // TRCLOUD: รายได้เป็นบวก ค่าใช้จ่ายเป็นลบ → กลับเครื่องหมายค่าใช้จ่ายให้เป็นบวก
+    P.accounts.forEach((a) => { if (G[a.grp]) a.v.forEach((v, i) => { G[a.grp][ms[i]] += a.grp.startsWith('rev') ? v : -v; }); });
+    return { key: 'trc', P, ms, L: mkL(ms, (k, m) => G[k][m]), name: 'TRCLOUD', status: P.status,
+      badge: `<span class="pill warn" title="${esc(P.status)}">ผลเบื้องต้น</span> <span class="pill na">TRCLOUD</span>`,
+      src: `${esc(P.source)} · ดึง ${dShort(P.pulled)}${P.recon && P.recon.length ? ' · ' + P.recon.map((r) => `กระทบยอดผลรวมรายเดือนกับยอดสะสม ${mLabel(r.from)}–${mLabel(r.to)}: ${int(r.accounts)} บัญชี ${r.diffs ? 'ต่าง ' + int(r.diffs) : 'ตรงทุกบัญชี'}`).join(' · ') : ''}`,
+      defs: 'Income = รายได้ขายน้ำและบริการ (400, 410) + รายได้อื่น (411, 420) · ต้นทุนขาย = 510, 511, 512, 514 · ค่าซ่อมแซม (513, 5308) อยู่ใน SG&A · ค่าเสื่อม/ตัดจำหน่าย = 5309, 5310 · หนี้สงสัยจะสูญ (5312) อยู่ใน SG&A',
+      lines: [['sales', 'รายได้จากการขายน้ำและบริการ (400, 410)'], ['other', 'รายได้อื่น (411, 420)'], ['income', 'รายได้รวม (Income)', 's'], ['cogs', 'ต้นทุนขายและบริการ (510–512, 514)'], ['gm', 'กำไรขั้นต้น', 's'],
+        ['sell', 'ค่าใช้จ่ายในการขาย (520)'], ['rm', 'ค่าซ่อมแซมและบำรุงรักษา (513, 5308)'], ['admin', 'ค่าใช้จ่ายบริหารอื่น (530x–531x)'], ['ebitda', 'EBITDA', 's'], ['dep', 'ค่าเสื่อมราคา/ค่าตัดจำหน่าย (5309, 5310)'],
+        ['ebit', 'EBIT', 's'], ['int', 'ดอกเบี้ยจ่าย (550)'], ['ebt', 'กำไร(ขาดทุน)ก่อนภาษี', 's'], ['tax', 'ภาษีเงินได้ (600)'], ['np', 'กำไร(ขาดทุน)สุทธิ', 's']],
+      detail: () => { const gl = Object.fromEntries((P.groups || []).map((g) => [g.key, g.label])); return P.accounts.map((a) => ({ code: a.acc, label: a.name, grp: gl[a.grp] || a.grp, v: Object.fromEntries(ms.map((m, i) => [m, a.grp.startsWith('rev') ? a.v[i] : -a.v[i]])) })); },
+      notes: P.notes || [] };
+  }
+  function plAggAcct() {
+    const P = S.d.pl_acct; if (!P || !P.lines || !P.months || !P.months.length) return null;
+    const ms = P.months, V = Object.fromEntries(P.lines.map((l) => [l.code, Object.fromEntries(ms.map((m, i) => [m, l.v[i] || 0]))]));
+    const gs = (codes, m) => sum(codes, (c) => (V[c] ? V[c][m] : 0)), Gp = P.groups;
+    const sgaRest = Gp.sga.filter((c) => !['X3.1', 'X3.2', 'X3.4'].includes(c));
+    // ไฟล์บัญชี: รายได้เป็นบวก ค่าใช้จ่ายเป็นลบ · รายได้ค่าบริการ (R2.1) นับรวมกับรายได้ขายน้ำ ให้เทียบกับ TRCLOUD (400 + 410) ได้
+    const g = (k, m) => ({
+      rev_sales: gs(['R1', 'R2.1'], m), rev_other: gs(Gp.oth.filter((c) => c !== 'R2.1'), m), cos: -gs(Gp.var.concat(Gp.fix), m),
+      sell: -gs(['X3.1', 'X3.2'], m), rm: -gs(['X3.4'], m), admin: -gs(sgaRest, m), dep: -gs(Gp.dep, m), int: -gs(Gp.fin, m), tax: -gs(Gp.tax, m) }[k]);
+    const tc = (P.total_check || []).find((t) => /สุทธิ/.test(t.line));
+    const notes = [
+      `ตัวเลขรายเดือนตรงกับยอดรวมย่อยในไฟล์ทุกเดือน (กำไรส่วนเกิน · ขั้นต้น · EBITDA · ก่อนภาษี · สุทธิ) ${int(ms.length)} เดือน`,
+      tc ? `ช่อง "รวม" ปี ${+ms[ms.length - 1].slice(0, 4) + 543} ในไฟล์บัญชีแสดงขาดทุนสุทธิ ${baht(-tc.file_total)} บาท แต่ผลรวมรายเดือนในไฟล์เดียวกันได้ ${baht(-tc.sum_months)} บาท (ต่าง ${baht(Math.abs(tc.diff))} บาท = หนี้สงสัยจะสูญที่ช่องรวมไม่ได้บวก) — dashboard ใช้ผลรวมรายเดือน` : '',
+      'ค่าเสื่อม/ค่าตัดจำหน่ายในงบบัญชีรวมค่าผลประโยชน์พนักงาน หนี้สงสัยจะสูญ และกำไร(ขาดทุน)จากการจำหน่ายทรัพย์สิน (อยู่ใต้ EBITDA ตามโครงงบของฝ่ายบัญชี)',
+      'ก.ย.–ต.ค. 69: รายได้ขายน้ำในงบบัญชีน้อยกว่า TRCLOUD เท่ากับบิลหอถัง ม.5 ท่าเรือ (AR00C-03022) — ฝ่ายบัญชีไม่รับรู้รายได้ 2 เดือนนี้ (ดูแท็บกระทบยอด 3 แหล่ง)',
+    ].filter(Boolean);
+    return { key: 'acct', P, ms, L: mkL(ms, g), name: 'งบฝ่ายบัญชี', status: `งบจากฝ่ายบัญชี รับไฟล์ ${dShort(P.received)}`,
+      badge: `<span class="pill up" title="งบปิดงวดจากฝ่ายบัญชี">งบฝ่ายบัญชี</span> <span class="pill na">รับ ${dShort(P.received)}</span>`,
+      src: `${esc(P.source)} · รับไฟล์ ${dShort(P.received)}`,
+      defs: 'โครงงบตามฝ่ายบัญชี · Income = รายได้ขายน้ำ (R1) + รายได้ค่าบริการ (R2.1) + รายได้อื่น (R2.2–R2.6) · ต้นทุนขาย = ต้นทุนผันแปร (สารเคมี ไฟฟ้า น้ำดิบ) + ต้นทุนคงที่ (พนักงาน ค่าตอบแทน อบต. ตรวจคุณภาพน้ำ ค่าเช่าที่ดิน ต้นทุนในการขายน้ำ) · ค่าเสื่อมรวมค่าผลประโยชน์พนักงานและหนี้สงสัยจะสูญ',
+      lines: [['sales', 'รายได้จากการขายน้ำและค่าบริการ (R1, R2.1)'], ['other', 'รายได้อื่น (R2.2–R2.6)'], ['income', 'รายได้รวม (Income)', 's'], ['cogs', 'ต้นทุนผันแปร + ต้นทุนคงที่ (X1, X2)'], ['gm', 'กำไรขั้นต้น (รวมรายได้อื่น)', 's'],
+        ['sell', 'ค่าใช้จ่ายในการขาย (X3.1–X3.2)'], ['rm', 'ค่าซ่อมแซมและบำรุงรักษา (X3.4)'], ['admin', 'ค่าใช้จ่ายบริหารอื่น (X3.3, X3.5–X3.12)'], ['ebitda', 'EBITDA', 's'], ['dep', 'ค่าเสื่อม/ตัดจำหน่าย ผลประโยชน์พนักงาน หนี้สงสัยจะสูญ'],
+        ['ebit', 'EBIT', 's'], ['int', 'ต้นทุนทางการเงิน (X4)'], ['ebt', 'กำไร(ขาดทุน)ก่อนภาษี', 's'], ['tax', 'ภาษีเงินได้ (X5)'], ['np', 'กำไร(ขาดทุน)สุทธิ', 's']],
+      detail: () => { const gname = { rev: 'รายได้ขายน้ำ', var: 'ต้นทุนผันแปร', fix: 'ต้นทุนคงที่', oth: 'รายได้อื่น', sga: 'ค่าใช้จ่ายขายและบริหาร', dep: 'ค่าเสื่อมและรายการไม่ใช่เงินสด', fin: 'ต้นทุนทางการเงิน', tax: 'ภาษีเงินได้' };
+        const gOf = (c) => Object.keys(Gp).find((k) => Gp[k].includes(c));
+        return P.lines.map((l) => ({ code: l.code, label: l.label, grp: gname[gOf(l.code)] || '', v: Object.fromEntries(ms.map((m, i) => [m, l.code.startsWith('R') ? l.v[i] : -l.v[i]])) })); },
+      notes };
+  }
+  function plAgg(key) {
+    const a = plAggAcct(), t = plAggTrc();
+    if (key === 'trc') return t || a; if (key === 'acct') return a || t;
+    return a || t;
   }
   const plSum = (L, k, ms) => sum(ms, (m) => (L[k][m] == null ? 0 : L[k][m]));
-  const wmsOf = (m, k) => (S.months.includes(m) ? sum(S.sales.filter((r) => r.m === m), (r) => r[k] || 0) : null);
+  const wmsOf = (m, k, pred) => (S.months.includes(m) ? sum(S.sales.filter((r) => r.m === m && (!pred || pred(r))), (r) => r[k] || 0) : null);
   const wmsYtd = (m, k) => { const ms = monthsBetween(m.slice(0, 4) + '-01', m); return ms.every((x) => S.months.includes(x)) ? sum(ms, (x) => wmsOf(x, k)) : null; };
   const fmtP = (v) => (v == null || isNaN(v) ? '–' : v < 0 ? `(${nf2.format(-v / 1e6)})` : nf2.format(v / 1e6));   // ล้านบาท ติดลบในวงเล็บ
-  const fmtB = (v) => (v == null || isNaN(v) ? '–' : v < 0 ? `(${int(Math.round(-v))})` : int(Math.round(v)));   // บาท ติดลบในวงเล็บ
+  const fmtB = (v) => (v == null || isNaN(v) ? '–' : Math.abs(v) < 0.5 ? '0' : v < 0 ? `(${int(Math.round(-v))})` : int(Math.round(v)));   // บาท ติดลบในวงเล็บ
   const chP = (a, b) => (a == null || b == null || !b ? null : (a - b) / Math.abs(b));
   const chCell = (d, cost) => (d == null ? '<td class="n v-mute">–</td>' : `<td class="n ${d > 0 && cost ? 'v-warn' : d >= 0 ? 'v-good' : 'v-bad'}">${d >= 0 ? '▲ +' : '▼ −'}${nf1.format(Math.abs(d * 100))}%</td>`);
-  const plBadge = (P) => `<span class="pill warn" title="${esc(P.status)}">ผลเบื้องต้น</span> <span class="pill na">TRCLOUD</span>`;
-  const plNotes = (P) => (P.notes && P.notes.length ? `<div class="note-box" style="margin-top:16px"><span class="ic">⚠</span><div><b>หมายเหตุประกอบตัวเลข</b><ul style="margin:4px 0 0;padding-left:18px">${P.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div></div>` : '');
-  const plSrc = (P) => `${esc(P.source)} · ดึง ${dShort(P.pulled)} · ${P.recon && P.recon.length ? P.recon.map((r) => `กระทบยอดผลรวมรายเดือนกับยอดสะสม ${mLabel(r.from)}–${mLabel(r.to)}: ${int(r.accounts)} บัญชี ${r.diffs ? 'ต่าง ' + int(r.diffs) : 'ตรงทุกบัญชี'}`).join(' · ') : ''}`;
+  const plNotes = (A) => (A.notes && A.notes.length ? `<div class="note-box" style="margin-top:16px"><span class="ic">⚠</span><div><b>หมายเหตุประกอบตัวเลข (${esc(A.name)})</b><ul style="margin:4px 0 0;padding-left:18px">${A.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div></div>` : '');
+  const plFoot = (A) => `<p class="small muted" style="margin-top:8px">${A.src} · ${esc(A.defs)}</p>`;
+  const yearsOf = (ms) => [...new Set(ms.map((m) => m.slice(0, 4)))].sort();
+  const thY = (y) => +y + 543;
 
   function finSummary(el, A) {
-    const { P, ms, L } = A;
-    const m = ms.includes(S.fsm) ? S.fsm : ms[ms.length - 1], i = ms.indexOf(m), pm = i > 0 ? ms[i - 1] : null, ly = addM(m, -12);
-    const Y = m.slice(0, 4), ytd = ms.filter((x) => x.startsWith(Y) && x <= m);
+    const { ms, L } = A;
+    const m = ms.includes(S.fsm) ? S.fsm : ms[ms.length - 1], i = ms.indexOf(m), pm = i > 0 ? ms[i - 1] : null, ly = addM(m, -12), hasLy = ms.includes(ly);
+    const Y = m.slice(0, 4), ytd = ms.filter((x) => x.startsWith(Y) && x <= m), ytdL = ytd.map((x) => addM(x, -12)), hasLyY = ytdL.every((x) => ms.includes(x));
     const pick = `<select id="f-fsm" aria-label="เลือกเดือนรายงาน">${ms.slice().reverse().map((x) => `<option value="${x}"${x === m ? ' selected' : ''}>${mLong(x)}</option>`).join('')}</select>`;
-    const accK = (k, label, opts = {}) => kpi(`${label} – ${mLabel(m)}`, fmtP(L[k][m]), 'ล้านบาท', `${opts.sub || ''} · TRCLOUD งวด ${mLong(m)} · ${P.status}`,
-      [cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', 0, 0, { na: 1 }), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', L[k][m], L[k][pm], { invert: opts.cost }) : ['MoM', 'ไม่มีเดือนก่อนหน้า', 'v-mute']], L[k][m] < 0 ? 'warn' : '');
+    const accK = (k, label, opts = {}) => kpi(`${label} – ${mLabel(m)}`, fmtP(L[k][m]), 'ล้านบาท', `${opts.sub || ''} · ${esc(A.name)} งวด ${mLong(m)}`,
+      [hasLy ? cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', L[k][m], L[k][ly], { invert: opts.cost }) : cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', 0, 0, { na: 1 }), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', L[k][m], L[k][pm], { invert: opts.cost }) : ['MoM', 'ไม่มีเดือนก่อนหน้า', 'v-mute']], L[k][m] < 0 ? 'warn' : '');
     const u = wmsOf(m, 'units'), uL = wmsOf(ly, 'units'), uP = pm ? wmsOf(pm, 'units') : null;
     const w = wmsOf(m, 'net'), wL = wmsOf(ly, 'net'), wP = pm ? wmsOf(pm, 'net') : null;
     const kp = `<div class="kpis" style="margin-top:12px">
-      ${accK('income', 'Income', { sub: 'รายได้รวม = รายได้ขายน้ำและบริการ (400, 410) + รายได้อื่น (411, 420)' })}
-      ${accK('ebitda', 'EBITDA', { sub: 'Income − ต้นทุนขาย − ค่าใช้จ่ายขายและบริหาร (ไม่รวมค่าเสื่อม/ค่าตัดจำหน่าย ดอกเบี้ย ภาษี)' })}
-      ${accK('np', L.np[m] < 0 ? 'Net Loss' : 'Net Income', { sub: 'กำไร(ขาดทุน)สุทธิ · ยังไม่มีรายการภาษีเงินได้ในปีนี้' })}
-      ${kpi(`ปริมาณขาย – ${mLabel(m)}`, int(u), 'ลบ.ม.', 'ปริมาณน้ำตามใบแจ้งหนี้ใน WMS (รวมทุกประเภทผู้ใช้น้ำ) · เทียบปีก่อนได้เพราะ WMS มีข้อมูลย้อนหลัง', [cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', u, uL), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', u, uP) : null])}
-      ${kpi(`ยอดออกบิล WMS – ${mLabel(m)}`, mb(w), 'ล้านบาท', 'ยอดใบแจ้งหนี้ใน WMS ก่อน VAT หลังหักส่วนลด/ใบลดหนี้ · ไม่ใช่รายได้ตามบัญชี', [cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', w, wL), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', w, wP) : null])}
+      ${accK('income', 'Income', { sub: 'รายได้รวม = รายได้ขายน้ำและค่าบริการ + รายได้อื่น' })}
+      ${accK('ebitda', 'EBITDA', { sub: 'Income − ต้นทุนขาย − ค่าใช้จ่ายขายและบริหาร (ก่อนค่าเสื่อม/ตัดจำหน่าย ดอกเบี้ย ภาษี)' })}
+      ${accK('np', L.np[m] < 0 ? 'Net Loss' : 'Net Income', { sub: 'กำไร(ขาดทุน)สุทธิ' })}
+      ${kpi(`ปริมาณขาย – ${mLabel(m)}`, int(u), 'ลบ.ม.', 'ปริมาณน้ำตามใบแจ้งหนี้ใน WMS (ทุกประเภทผู้ใช้น้ำ)', [cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', u, uL), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', u, uP) : null])}
+      ${kpi(`ยอดออกบิล WMS – ${mLabel(m)}`, mb(w), 'ล้านบาท', 'ยอดใบแจ้งหนี้ใน WMS ก่อน VAT หลังหักส่วนลด/ใบลดหนี้ · ไม่ใช่รายได้ตามบัญชี (ดูแท็บกระทบยอด 3 แหล่ง)', [cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', w, wL), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', w, wP) : null])}
     </div>`;
     const ROWS = [['income', 'Income'], ['cogs', 'COGS', 1], ['gm', 'Gross Margin'], ['gmp', '% GM'], ['sga', 'SG&A', 1], ['ebitda', 'EBITDA'], ['ebit', 'EBIT'], ['ebt', 'EBT'], ['np', 'Net Income']];
     const gmp = (inc, gm) => (inc ? gm / inc : null);
     const cmpTable = (id, title, hint, la, lb, Av, Bv, tagH) => card(id, title, hint, '', `<div class="tbl-wrap"><table class="t" data-csvable="1"><thead><tr><th>ล้านบาท</th><th class="n">${la}</th><th class="n">${lb}</th><th class="n">ผลต่าง</th><th class="n">${tagH}</th></tr></thead><tbody>${ROWS.map(([k, l, cost]) => {
       if (k === 'gmp') { const a = gmp(Av('income'), Av('gm')), b = gmp(Bv('income'), Bv('gm')); return `<tr><td class="sub">${l}</td><td class="n">${pct(a)}</td><td class="n">${pct(b)}</td><td class="n">${a == null || b == null ? '–' : (a - b >= 0 ? '+' : '−') + nf1.format(Math.abs(a - b) * 100) + ' pp'}</td><td class="n"></td></tr>`; }
       const a = Av(k), b = Bv(k); return `<tr${['gm', 'ebitda', 'np'].includes(k) ? ' class="sum"' : ''}><td>${l}</td><td class="n" data-v="${a == null ? '' : a.toFixed(2)}">${fmtP(a)}</td><td class="n" data-v="${b == null ? '' : b.toFixed(2)}">${fmtP(b)}</td><td class="n">${a == null || b == null ? '–' : fmtP(a - b)}</td>${chCell(chP(a, b), cost)}</tr>`; }).join('')}</tbody></table></div>`, { csv: 1 });
-    const t1 = pm ? cmpTable('c-fs-mom', `① ${mLabel(m)} เทียบ ${mLabel(pm)} (MoM)`, 'งวดบัญชีใน TRCLOUD', mLabel(m), mLabel(pm), (k) => L[k][m], (k) => L[k][pm], '% MoM')
-      : card('c-fs-mom', '① เทียบเดือนก่อน (MoM)', '', '', '<div class="state">ไม่มีเดือนก่อนหน้าใน TRCLOUD</div>');
-    const avgM = (k) => plSum(L, k, ytd) / ytd.length;
-    const t2 = cmpTable('c-fs-ytd', `② YTD ${mLabel(ytd[0])}–${mLabel(m)} เทียบค่าเฉลี่ยต่อเดือน`, 'ซ้าย = ยอดสะสม · ขวา = เฉลี่ยต่อเดือน (ใช้ดูขนาด ไม่ใช่การเทียบงวด)', 'YTD', 'เฉลี่ย/เดือน', (k) => plSum(L, k, ytd), avgM, '');
-    const yoyRows = [['ปริมาณขาย (ลบ.ม.)', 'units', 'u'], ['ยอดออกบิล WMS (ล้านบาท ก่อน VAT)', 'net', 'b']];
-    const fU = (v, t) => (v == null ? '–' : t === 'u' ? int(v) : nf2.format(v / 1e6));
-    const t3 = card('c-fs-yoy', `③ เทียบปีก่อน (YoY) · ${mLabel(m)} และ YTD`, 'บัญชี TRCLOUD ปี 2568 เป็น 0 จึงเทียบได้เฉพาะข้อมูลจาก WMS', '', `<div class="tbl-wrap"><table class="t" data-csvable="1"><thead><tr><th>WMS</th><th class="n">${mLabel(m)}</th><th class="n">${mLabel(ly)}</th><th class="n">% YoY</th><th class="n">YTD ${+Y + 543 - 2500}</th><th class="n">YTD ${+Y + 542 - 2500}</th><th class="n">% YoY</th></tr></thead><tbody>${yoyRows.map(([l, k, t]) => {
-      const a = wmsOf(m, k), b = wmsOf(ly, k), ya = wmsYtd(m, k), yb = wmsYtd(ly, k);
-      return `<tr><td>${l}</td><td class="n">${fU(a, t)}</td><td class="n">${fU(b, t)}</td>${chCell(chP(a, b))}<td class="n">${fU(ya, t)}</td><td class="n">${fU(yb, t)}</td>${chCell(chP(ya, yb))}</tr>`; }).join('')}
-      <tr><td>Income / EBITDA / กำไรสุทธิ (บัญชี)</td><td class="n" colspan="6"><span class="v-mute">รอข้อมูลปี 2568 — TRCLOUD ไม่มียอดปีก่อน ต้องใช้ไฟล์งบจากฝ่ายบัญชี</span></td></tr></tbody></table></div>`, { csv: 1, foot: 'ปริมาณขายและยอดออกบิลนับตามวันที่ออกใบแจ้งหนี้ใน WMS (ตรงกับรายงาน WMS) · ไม่ใช่งวดบัญชี' });
+    const t1 = hasLy ? cmpTable('c-fs-yoy', `① ${mLabel(m)} เทียบ ${mLabel(ly)} (YoY)`, esc(A.name), mLabel(m), mLabel(ly), (k) => L[k][m], (k) => L[k][ly], '% YoY')
+      : card('c-fs-yoy', `① ${mLabel(m)} เทียบ ${mLabel(ly)} (YoY)`, esc(A.name), '', `<div class="state">${A.key === 'trc' ? 'TRCLOUD ไม่มียอดปี ' + thY(ly.slice(0, 4)) + ' — เลือกแหล่ง "งบฝ่ายบัญชี" เพื่อเทียบปีก่อน' : 'ไม่มียอดเดือนเดียวกันของปีก่อน'}</div>`);
+    const t2 = pm ? cmpTable('c-fs-mom', `② ${mLabel(m)} เทียบ ${mLabel(pm)} (MoM)`, esc(A.name), mLabel(m), mLabel(pm), (k) => L[k][m], (k) => L[k][pm], '% MoM')
+      : card('c-fs-mom', '② เทียบเดือนก่อน (MoM)', '', '', '<div class="state">ไม่มีเดือนก่อนหน้า</div>');
+    const t3 = hasLyY ? cmpTable('c-fs-ytd', `③ YTD ${mLabel(ytd[0])}–${mLabel(m)} เทียบช่วงเดียวกันปีก่อน`, `${esc(A.name)} · ${int(ytd.length)} เดือน`, `YTD ${thY(Y) - 2500}`, `YTD ${thY(Y) - 2501}`, (k) => plSum(L, k, ytd), (k) => plSum(L, k, ytdL), '% YoY')
+      : cmpTable('c-fs-ytd', `③ YTD ${mLabel(ytd[0])}–${mLabel(m)} เทียบค่าเฉลี่ยต่อเดือน`, 'ไม่มียอดปีก่อนในแหล่งนี้ · ซ้าย = ยอดสะสม · ขวา = เฉลี่ยต่อเดือน', 'YTD', 'เฉลี่ย/เดือน', (k) => plSum(L, k, ytd), (k) => plSum(L, k, ytd) / ytd.length, '');
     const ex = [['income', 'รายได้รวม', 0], ['cogs', 'ต้นทุนขาย', 1], ['sga', 'ค่าใช้จ่ายขายและบริหาร', 1], ['rm', 'ค่าซ่อมแซมและบำรุงรักษา', 1], ['ebitda', 'EBITDA', 0], ['np', 'กำไร(ขาดทุน)สุทธิ', 0]].map(([k, l, cost]) => {
-      const a = L[k][m], b = pm ? L[k][pm] : null, d = chP(a, b), cls = d == null ? 'na' : d > 0 && cost ? 'warn' : d >= 0 ? 'up' : 'down';
-      return `<div class="fs-ex"><div><b>${l} ${mLabel(m)}</b><div class="small muted">${b == null ? 'ไม่มีเดือนก่อนหน้า' : `${a - b >= 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${nf2.format(Math.abs(a - b) / 1e6)} ล้านบาทจาก ${mLabel(pm)} · ${fmtP(b)} → ${fmtP(a)}`} · YTD ${fmtP(plSum(L, k, ytd))}</div></div><span class="pill ${cls}">${d == null ? 'N/A' : (d >= 0 ? '+' : '−') + nf1.format(Math.abs(d * 100)) + '%'}</span></div>`; }).join('');
-    const cats = ytd.map(mLabel);
-    chartTable('c-fs-trend', cats, [{ name: 'Income', data: ytd.map((x) => Math.round(L.income[x])) }, { name: 'COGS', data: ytd.map((x) => Math.round(L.cogs[x])) }, { name: 'SG&A', data: ytd.map((x) => Math.round(L.sga[x])) }, { name: 'EBITDA', data: ytd.map((x) => Math.round(L.ebitda[x])) }, { name: 'กำไร(ขาดทุน)สุทธิ', data: ytd.map((x) => Math.round(L.np[x])) }], 'b');
+      const a = L[k][m], b = hasLy ? L[k][ly] : pm ? L[k][pm] : null, ref = hasLy ? ly : pm, d = chP(a, b), cls = d == null ? 'na' : d > 0 && cost ? 'warn' : d >= 0 ? 'up' : 'down';
+      return `<div class="fs-ex"><div><b>${l} ${mLabel(m)}</b><div class="small muted">${b == null ? 'ไม่มีงวดเทียบ' : `${a - b >= 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${nf2.format(Math.abs(a - b) / 1e6)} ล้านบาทจาก ${mLabel(ref)} · ${fmtP(b)} → ${fmtP(a)}`} · YTD ${fmtP(plSum(L, k, ytd))}${hasLyY ? ` (ปีก่อน ${fmtP(plSum(L, k, ytdL))})` : ''}</div></div><span class="pill ${cls}">${d == null ? 'N/A' : (d >= 0 ? '+' : '−') + nf1.format(Math.abs(d * 100)) + '%'}</span></div>`; }).join('');
+    const cats = ytd.map(mLabel), col = [C.navy, C.orange, C.neutral, C.oliveChart, C.bad];
+    const ser = [{ name: 'Income', data: ytd.map((x) => Math.round(L.income[x])) }, { name: 'COGS', data: ytd.map((x) => Math.round(L.cogs[x])) }, { name: 'SG&A', data: ytd.map((x) => Math.round(L.sga[x])) }, { name: 'EBITDA', data: ytd.map((x) => Math.round(L.ebitda[x])) }, { name: 'กำไร(ขาดทุน)สุทธิ', data: ytd.map((x) => Math.round(L.np[x])) }];
+    if (hasLyY) ser.push({ name: `กำไร(ขาดทุน)สุทธิ ปี ${thY(Y) - 1}`, data: ytdL.map((x) => Math.round(L.np[x])) });
+    chartTable('c-fs-trend', cats, ser, 'b');
     el.innerHTML = `
-      <div class="card"><div class="card-head"><div><h3>Financial Summary — ${mLong(m)}</h3><div class="hint">สรุปผลประกอบการจากงบกำไรขาดทุนใน TRCLOUD (งวดบัญชี) · หน่วยล้านบาท · ตัวเลขติดลบแสดงในวงเล็บ</div></div><div class="tools">${pick} ${plBadge(P)}</div></div>
+      <div class="card"><div class="card-head"><div><h3>Financial Summary — ${mLong(m)}</h3><div class="hint">${esc(A.status)} · หน่วยล้านบาท · ตัวเลขติดลบแสดงในวงเล็บ</div></div><div class="tools">${pick} ${A.badge}</div></div>
       ${kp}</div>
       <div class="grid g3" style="margin-top:16px">${t1}${t2}${t3}</div>
       <div class="grid g2" style="margin-top:16px">
-        ${card('c-fs-trend', `ผลประกอบการรายเดือน ${mLabel(ytd[0])}–${mLabel(m)}`, 'ล้านบาท · แท่ง = รายได้และต้นทุน · เส้น = EBITDA และกำไร(ขาดทุน)สุทธิ', '', '<div class="chart" id="ch-fs-trend" style="height:320px"></div>', { table: 1 })}
-        ${card('c-fs-ex', 'Executive Summary – ประเด็นสำคัญ', `${mLabel(m)} เทียบ ${pm ? mLabel(pm) : '–'} · <span class="v-good">เขียว = เพิ่มขึ้น</span> · <span class="v-bad">แดง = ลดลง</span> · <span class="v-warn">ส้ม = ต้นทุน/ค่าใช้จ่ายเพิ่มขึ้น</span>`, '', `<div class="fs-list">${ex}</div>`)}
+        ${card('c-fs-trend', `ผลประกอบการรายเดือน ${mLabel(ytd[0])}–${mLabel(m)}`, `ล้านบาท · แท่ง = รายได้และต้นทุน · เส้น = EBITDA และกำไร(ขาดทุน)สุทธิ${hasLyY ? ' · เส้นประ = กำไรสุทธิปีก่อน' : ''}`, '', '<div class="chart" id="ch-fs-trend" style="height:320px"></div>', { table: 1 })}
+        ${card('c-fs-ex', 'Executive Summary – ประเด็นสำคัญ', `${mLabel(m)} เทียบ ${hasLy ? mLabel(ly) + ' (ปีก่อน)' : pm ? mLabel(pm) : '–'} · <span class="v-good">เขียว = เพิ่มขึ้น</span> · <span class="v-bad">แดง = ลดลง</span> · <span class="v-warn">ส้ม = ต้นทุน/ค่าใช้จ่ายเพิ่มขึ้น</span>`, '', `<div class="fs-list">${ex}</div>`)}
       </div>
-      ${plNotes(P)}
-      <p class="small muted" style="margin-top:8px">${plSrc(P)} · จัดกลุ่มแบบเดียวกับ PSG: Income = รายได้ขายน้ำและบริการ + รายได้อื่น · ค่าซ่อมแซม (513, 5308) อยู่ใน SG&A · EBIT = EBITDA − ค่าเสื่อมราคาและค่าตัดจำหน่าย (5309, 5310) · ค่าเผื่อหนี้สงสัยจะสูญ (5312) อยู่ใน SG&A</p>`;
+      ${plNotes(A)}${plFoot(A)}`;
     $('f-fsm').addEventListener('change', (e) => { S.fsm = e.target.value; render({ still: true }); });
-    const t = tableStore['c-fs-trend'], col = [C.navy, C.orange, C.neutral, C.oliveChart, C.bad];
+    const t = tableStore['c-fs-trend'];
     chart($('ch-fs-trend'), { grid: { left: 8, right: 16, top: 64, bottom: 8, containLabel: true }, xAxis: catAxis(t.cats), yAxis: valAxis(),
-      series: t.series.map((s, j) => (j < 3 ? { ...s, type: 'bar', itemStyle: barStyle(col[j]) } : { ...s, type: 'line', smooth: false, symbolSize: 6, itemStyle: { color: col[j] }, lineStyle: { width: 2.5, color: col[j] } })),
+      series: t.series.map((s, j) => (j < 3 ? { ...s, type: 'bar', itemStyle: barStyle(col[j]) } : { ...s, type: 'line', smooth: false, symbolSize: 6, itemStyle: { color: col[Math.min(j, 4)] }, lineStyle: { width: 2.5, color: col[Math.min(j, 4)], type: j === 5 ? 'dashed' : 'solid' } })),
       tooltip: { ...chartTT(), formatter: ttMoney('b') } });
   }
 
   function finPnl(el, A) {
-    const { P, ms, L } = A;
-    const per = S.plPer && (S.plPer === 'ytd' || ms.includes(S.plPer)) ? S.plPer : 'ytd', sel = per === 'ytd' ? ms : [per];
-    const perTxt = per === 'ytd' ? `${mLabel(ms[0])}–${mLabel(ms[ms.length - 1])} (YTD งวดบัญชี)` : 'งวดบัญชี ' + mLong(per);
+    const { ms, L } = A, YS = yearsOf(ms);
+    const per = S.plPer && (/^ytd:\d{4}$/.test(S.plPer) ? YS.includes(S.plPer.slice(4)) : ms.includes(S.plPer)) ? S.plPer : 'ytd:' + YS[YS.length - 1];
+    const Y = per.startsWith('ytd:') ? per.slice(4) : per.slice(0, 4), msY = ms.filter((m) => m.startsWith(Y)), sel = per.startsWith('ytd:') ? msY : [per];
+    const perTxt = per.startsWith('ytd:') ? `${mLabel(msY[0])}–${mLabel(msY[msY.length - 1])} (ทั้งช่วงปี ${thY(Y)})` : 'งวด ' + mLong(per);
     const T = (k) => plSum(L, k, sel);
-    const pick = `<select id="f-plper" aria-label="เลือกงวด"><option value="ytd"${per === 'ytd' ? ' selected' : ''}>YTD ${mLabel(ms[0])}–${mLabel(ms[ms.length - 1])}</option>${ms.slice().reverse().map((x) => `<option value="${x}"${x === per ? ' selected' : ''}>${mLong(x)}</option>`).join('')}</select>`;
-    const LINES = [['sales', 'รายได้จากการขายน้ำและบริการ (400, 410)'], ['other', 'รายได้อื่น (411, 420)'], ['income', 'รายได้รวม (Income)', 's'], ['cogs', 'ต้นทุนขายและบริการ (510–512, 514)'], ['gm', 'กำไรขั้นต้น', 's'],
-      ['sell', 'ค่าใช้จ่ายในการขาย (520)'], ['rm', 'ค่าซ่อมแซมและบำรุงรักษา (513, 5308)'], ['admin', 'ค่าใช้จ่ายบริหารอื่น (530x–531x)'], ['ebitda', 'EBITDA', 's'], ['dep', 'ค่าเสื่อมราคา/ค่าตัดจำหน่าย (5309, 5310)'],
-      ['ebit', 'EBIT', 's'], ['int', 'ดอกเบี้ยจ่าย (550)'], ['ebt', 'กำไร(ขาดทุน)ก่อนภาษี', 's'], ['tax', 'ภาษีเงินได้ (600)'], ['np', 'กำไร(ขาดทุน)สุทธิ', 's']];
-    const rows = LINES.map(([k, l, s]) => `<tr${s ? ' class="sum"' : ''}><td class="nw">${esc(l)}</td>${ms.map((m) => `<td class="n${sel.includes(m) ? ' hl' : ''}${s && L[k][m] < 0 ? ' v-bad' : ''}" data-v="${L[k][m].toFixed(2)}">${fmtB(L[k][m])}</td>`).join('')}<td class="n" data-v="${plSum(L, k, ms).toFixed(2)}"><b>${fmtB(plSum(L, k, ms))}</b></td></tr>`).join('')
-      + `<tr><td class="nw">อัตรากำไรขั้นต้น</td>${ms.map((m) => `<td class="n">${pct(L.income[m] ? L.gm[m] / L.income[m] : null)}</td>`).join('')}<td class="n"><b>${pct(plSum(L, 'income', ms) ? plSum(L, 'gm', ms) / plSum(L, 'income', ms) : null)}</b></td></tr>`;
+    const pick = `<select id="f-plper" aria-label="เลือกงวด">${YS.slice().reverse().map((y) => { const my = ms.filter((m) => m.startsWith(y)); return `<optgroup label="ปี ${thY(y)}"><option value="ytd:${y}"${per === 'ytd:' + y ? ' selected' : ''}>${mLabel(my[0])}–${mLabel(my[my.length - 1])} (รวม)</option>${my.slice().reverse().map((x) => `<option value="${x}"${x === per ? ' selected' : ''}>${mLong(x)}</option>`).join('')}</optgroup>`; }).join('')}</select>`;
+    const rows = A.lines.map(([k, l, s]) => `<tr${s ? ' class="sum"' : ''}><td class="nw">${esc(l)}</td>${msY.map((m) => `<td class="n${sel.includes(m) ? ' hl' : ''}${s && L[k][m] < 0 ? ' v-bad' : ''}" data-v="${L[k][m].toFixed(2)}">${fmtB(L[k][m])}</td>`).join('')}<td class="n" data-v="${plSum(L, k, msY).toFixed(2)}"><b>${fmtB(plSum(L, k, msY))}</b></td></tr>`).join('')
+      + `<tr><td class="nw">อัตรากำไรขั้นต้น</td>${msY.map((m) => `<td class="n">${pct(L.income[m] ? L.gm[m] / L.income[m] : null)}</td>`).join('')}<td class="n"><b>${pct(plSum(L, 'income', msY) ? plSum(L, 'gm', msY) / plSum(L, 'income', msY) : null)}</b></td></tr>`;
     const gmR = T('income') ? T('gm') / T('income') : null;
     el.innerHTML = `
       <div class="kpis">
-        ${kpi('รายได้รวม (Income)', mb(T('income')), 'ล้านบาท', perTxt + ' · ' + P.status, [['รายได้ขายน้ำและบริการ', mb(T('sales')), ''], ['รายได้อื่น', mb(T('other')), '']])}
-        ${kpi('อัตรากำไรขั้นต้น', gmR == null ? '–' : nf1.format(gmR * 100), '%', 'กำไรขั้นต้น = Income − ต้นทุนขายและบริการ (510, 511, 512, 514) · ค่าซ่อมแซม 513 อยู่ใน SG&A', [['กำไรขั้นต้น', fmtP(T('gm')) + ' ล้านบาท', T('gm') < 0 ? 'v-bad' : '']], gmR < 0 ? 'warn' : '')}
+        ${kpi('รายได้รวม (Income)', mb(T('income')), 'ล้านบาท', perTxt + ' · ' + esc(A.name), [['รายได้ขายน้ำและค่าบริการ', mb(T('sales')), ''], ['รายได้อื่น', mb(T('other')), '']])}
+        ${kpi('อัตรากำไรขั้นต้น', gmR == null ? '–' : nf1.format(gmR * 100), '%', 'กำไรขั้นต้น = Income − ต้นทุนขาย', [['กำไรขั้นต้น', fmtP(T('gm')) + ' ล้านบาท', T('gm') < 0 ? 'v-bad' : '']], gmR < 0 ? 'warn' : '')}
         ${kpi('EBITDA', fmtP(T('ebitda')), 'ล้านบาท', perTxt, [['ค่าใช้จ่ายขายและบริหาร', mb(T('sga')) + ' ล้านบาท', '']], T('ebitda') < 0 ? 'warn' : '')}
-        ${kpi('กำไร(ขาดทุน)สุทธิ', fmtP(T('np')), 'ล้านบาท', 'ยังไม่มีรายการภาษีเงินได้ในงวด — ผลเบื้องต้น', [['ค่าเสื่อม/ตัดจำหน่าย', mb(T('dep')) + ' ล้านบาท', ''], ['ดอกเบี้ยจ่าย', mb(T('int')) + ' ล้านบาท', '']], T('np') < 0 ? 'warn' : '')}
+        ${kpi('กำไร(ขาดทุน)สุทธิ', fmtP(T('np')), 'ล้านบาท', perTxt, [['ค่าเสื่อม/ตัดจำหน่าย', mb(T('dep')) + ' ล้านบาท', ''], ['ดอกเบี้ย/ต้นทุนทางการเงิน', mb(T('int')) + ' ล้านบาท', '']], T('np') < 0 ? 'warn' : '')}
       </div>
       <div class="grid" style="margin-top:16px">
-        ${card('c-pl-tbl', 'Management P&L จาก TRCLOUD (งวดบัญชี)', `หน่วยบาท · ช่องที่เน้น = งวดที่เลือก (${perTxt}) · ตัวเลขติดลบในวงเล็บ · ค่าใช้จ่ายแสดงเป็นบวก`, '', `<div class="tbl-wrap"><table class="t pl-t" data-csvable="1" style="min-width:${300 + ms.length * 105 + 120}px"><thead><tr><th>บาท</th>${ms.map((m) => `<th class="n${sel.includes(m) ? ' hl' : ''}">${mLabel(m)}</th>`).join('')}<th class="n">รวม</th></tr></thead><tbody>${rows}</tbody></table></div>`, { csv: 1, tools: pick + ' ' + plBadge(P) })}
+        ${card('c-pl-tbl', `Management P&L ปี ${thY(Y)} — ${esc(A.name)}`, `หน่วยบาท · ช่องที่เน้น = งวดที่เลือก (${perTxt}) · ตัวเลขติดลบในวงเล็บ · ค่าใช้จ่ายแสดงเป็นบวก`, '', `<div class="tbl-wrap"><table class="t pl-t" data-csvable="1" style="min-width:${300 + msY.length * 105 + 120}px"><thead><tr><th>บาท</th>${msY.map((m) => `<th class="n${sel.includes(m) ? ' hl' : ''}">${mLabel(m)}</th>`).join('')}<th class="n">รวม</th></tr></thead><tbody>${rows}</tbody></table></div>`, { csv: 1, tools: pick + ' ' + A.badge })}
       </div>
-      ${plNotes(P)}
-      <p class="small muted" style="margin-top:8px">${plSrc(P)}</p>`;
+      ${plNotes(A)}${plFoot(A)}`;
     $('f-plper').addEventListener('change', (e) => { S.plPer = e.target.value; render({ still: true }); });
   }
 
   function finYtd(el, A) {
-    const { P, ms, L } = A, Y = ms[ms.length - 1].slice(0, 4);
-    const R = [['ปริมาณขาย (ลบ.ม. ตาม WMS)', (m) => wmsOf(m, 'units'), 'u'], ['ยอดขายน้ำและบริการ', (m) => L.sales[m]], ['รายได้อื่น', (m) => L.other[m]], ['Income (รายได้รวม)', (m) => L.income[m], 's'],
+    const { ms, L } = A, YS = yearsOf(ms), Y = YS.includes(S.ytdY) ? S.ytdY : YS[YS.length - 1], msY = ms.filter((m) => m.startsWith(Y));
+    const pick = YS.length > 1 ? `<select id="f-ytdy" aria-label="เลือกปี">${YS.slice().reverse().map((y) => `<option value="${y}"${y === Y ? ' selected' : ''}>ปี ${thY(y)}</option>`).join('')}</select>` : '';
+    const R = [['ปริมาณขาย (ลบ.ม. ตาม WMS)', (m) => wmsOf(m, 'units'), 'u'], ['ยอดขายน้ำและค่าบริการ', (m) => L.sales[m]], ['รายได้อื่น', (m) => L.other[m]], ['Income (รายได้รวม)', (m) => L.income[m], 's'],
       ['ต้นทุนขาย (COGS)', (m) => L.cogs[m]], ['Gross Margin', (m) => L.gm[m], 's'], ['% Gross Margin', null, 'p'],
       ['ค่าใช้จ่ายในการขาย', (m) => L.sell[m], 'i'], ['ค่าซ่อมแซมและบำรุงรักษา', (m) => L.rm[m], 'i'], ['ค่าใช้จ่ายบริหารอื่น', (m) => L.admin[m], 'i'], ['SG&A รวม', (m) => L.sga[m]],
-      ['EBITDA', (m) => L.ebitda[m], 's'], ['ค่าเสื่อมราคา/ค่าตัดจำหน่าย', (m) => L.dep[m]], ['EBIT', (m) => L.ebit[m], 's'], ['ดอกเบี้ยจ่าย', (m) => L.int[m]], ['EBT', (m) => L.ebt[m], 's'], ['ภาษีเงินได้', (m) => L.tax[m]], ['กำไร(ขาดทุน)สุทธิ', (m) => L.np[m], 's'],
+      ['EBITDA', (m) => L.ebitda[m], 's'], ['ค่าเสื่อมราคา/ค่าตัดจำหน่าย', (m) => L.dep[m]], ['EBIT', (m) => L.ebit[m], 's'], ['ดอกเบี้ย/ต้นทุนทางการเงิน', (m) => L.int[m]], ['EBT', (m) => L.ebt[m], 's'], ['ภาษีเงินได้', (m) => L.tax[m]], ['กำไร(ขาดทุน)สุทธิ', (m) => L.np[m], 's'],
       ['อ้างอิง: ยอดออกบิล WMS (ก่อน VAT · ไม่รวมในงบ)', (m) => wmsOf(m, 'net'), 'r']];
     const rows = R.map(([l, f, t]) => {
-      if (t === 'p') { const p = (m) => (L.income[m] ? L.gm[m] / L.income[m] : null), tot = plSum(L, 'income', ms) ? plSum(L, 'gm', ms) / plSum(L, 'income', ms) : null;
-        return `<tr><td class="nw sub">${l}</td>${ms.map((m) => `<td class="n">${pct(p(m))}</td>`).join('')}<td class="n"><b>${pct(tot)}</b></td></tr>`; }
-      const vals = ms.map(f), tot = vals.some((v) => v == null) ? null : sum(vals, (v) => v);
+      if (t === 'p') { const p = (m) => (L.income[m] ? L.gm[m] / L.income[m] : null), tot = plSum(L, 'income', msY) ? plSum(L, 'gm', msY) / plSum(L, 'income', msY) : null;
+        return `<tr><td class="nw sub">${l}</td>${msY.map((m) => `<td class="n">${pct(p(m))}</td>`).join('')}<td class="n"><b>${pct(tot)}</b></td></tr>`; }
+      const vals = msY.map(f), tot = vals.some((v) => v == null) ? null : sum(vals, (v) => v);
       const fm = (v) => (t === 'u' ? int(v) : fmtB(v));
       return `<tr class="${t === 's' ? 'sum' : t === 'i' ? 'ind' : t === 'r' || t === 'u' ? 'ref' : ''}"><td class="nw">${esc(l)}</td>${vals.map((v) => `<td class="n${t === 's' && v < 0 ? ' v-bad' : ''}" data-v="${v == null ? '' : (+v).toFixed(2)}">${fm(v)}</td>`).join('')}<td class="n" data-v="${tot == null ? '' : tot.toFixed(2)}"><b>${fm(tot)}</b></td></tr>`; }).join('');
-    const accs = P.accounts.map((a) => ({ ...a, ytd: sum(a.v, (v) => v) })).filter((a) => a.v.some((v) => v));
-    const gl = Object.fromEntries((P.groups || []).map((g) => [g.key, g.label]));
-    const sg = (a, v) => (a.grp.startsWith('rev') ? v : -v);   // ค่าใช้จ่ายแสดงเป็นบวก
-    const cols = [{ h: 'บัญชี', nw: 1, f: (a) => `<b>${esc(a.acc)}</b>`, v: (a) => a.acc }, { h: 'ชื่อบัญชี', f: (a) => esc(a.name), v: (a) => a.name }]
-      .concat(ms.map((m, i) => ({ h: mLabel(m), n: 1, f: (a) => fmtB(sg(a, a.v[i])), v: (a) => sg(a, a.v[i]).toFixed(2) })),
-        [{ h: 'YTD', n: 1, f: (a) => `<b>${fmtB(sg(a, a.ytd))}</b>`, v: (a) => sg(a, a.ytd).toFixed(2) }, { h: 'กลุ่ม P&L', f: (a) => esc(gl[a.grp] || a.grp), v: (a) => gl[a.grp] || a.grp }]);
+    const det = A.detail().map((d) => ({ ...d, ytd: sum(msY, (m) => d.v[m] || 0) })).filter((d) => msY.some((m) => d.v[m]));
+    const cols = [{ h: A.key === 'acct' ? 'รหัส' : 'บัญชี', nw: 1, f: (a) => `<b>${esc(a.code)}</b>`, v: (a) => a.code }, { h: A.key === 'acct' ? 'รายการ' : 'ชื่อบัญชี', f: (a) => esc(a.label), v: (a) => a.label }]
+      .concat(msY.map((m) => ({ h: mLabel(m), n: 1, f: (a) => fmtB(a.v[m]), v: (a) => (a.v[m] || 0).toFixed(2) })),
+        [{ h: 'รวม', n: 1, f: (a) => `<b>${fmtB(a.ytd)}</b>`, v: (a) => a.ytd.toFixed(2) }, { h: 'กลุ่ม', f: (a) => esc(a.grp), v: (a) => a.grp }]);
     el.innerHTML = `
       <div class="grid">
-        ${card('c-ytd-pl', `YTD งวดบัญชี ${mLabel(ms[0])}–${mLabel(ms[ms.length - 1])} (Management P&L รายเดือน)`, 'หน่วยบาท · จาก TRCLOUD ตามงวดบัญชี · จัดกลุ่มแบบเดียวกับ Financial Summary · ตัวเลขติดลบในวงเล็บ · แถวสีเทา = ข้อมูลอ้างอิงจาก WMS', '',
-          `<div class="tbl-wrap"><table class="t pl-t" data-csvable="1" style="min-width:${300 + ms.length * 105 + 120}px"><thead><tr><th>บาท</th>${ms.map((m) => `<th class="n">${mLabel(m)}</th>`).join('')}<th class="n">YTD</th></tr></thead><tbody>${rows}</tbody></table></div>`, { csv: 1, tools: plBadge(P) })}
-        ${card('c-ytd-acc', `ยอดตามบัญชีรายเดือน (${mLabel(ms[0])}–${mLabel(ms[ms.length - 1])})`, `ทุกบัญชีที่มีรายการ ${int(accs.length)} บัญชี × ทุกเดือน · รายได้และค่าใช้จ่ายแสดงเป็นบวก · ส่งออก CSV ได้`, '',
-          table(cols, accs, null), { csv: 1 })}
+        ${card('c-ytd-pl', `YTD งวดบัญชี ${mLabel(msY[0])}–${mLabel(msY[msY.length - 1])} — ${esc(A.name)}`, 'หน่วยบาท · ตัวเลขติดลบในวงเล็บ · แถวสีเทา = ข้อมูลอ้างอิงจาก WMS', '',
+          `<div class="tbl-wrap"><table class="t pl-t" data-csvable="1" style="min-width:${300 + msY.length * 105 + 120}px"><thead><tr><th>บาท</th>${msY.map((m) => `<th class="n">${mLabel(m)}</th>`).join('')}<th class="n">รวม</th></tr></thead><tbody>${rows}</tbody></table></div>`, { csv: 1, tools: pick + ' ' + A.badge })}
+        ${card('c-ytd-acc', `${A.key === 'acct' ? 'รายการตามงบฝ่ายบัญชี' : 'ยอดตามบัญชี TRCLOUD'} รายเดือน ปี ${thY(Y)}`, `${int(det.length)} รายการที่มียอด · รายได้และค่าใช้จ่ายแสดงเป็นบวก · ส่งออก CSV ได้`, '', table(cols, det, null), { csv: 1 })}
       </div>
-      ${plNotes(P)}
-      <p class="small muted" style="margin-top:8px">${plSrc(P)} · พ.ย. ${+Y + 543} จะเพิ่มเมื่อฝ่ายบัญชีปิดงวด</p>`;
+      ${plNotes(A)}${plFoot(A)}`;
+    if ($('f-ytdy')) $('f-ytdy').addEventListener('change', (e) => { S.ytdY = e.target.value; render({ still: true }); });
+  }
+
+  // กระทบยอด 3 แหล่ง: รายได้และกำไรรายเดือนจาก WMS (ยอดออกบิล) · TRCLOUD (บันทึกบัญชีก่อนปิดงวด) · งบฝ่ายบัญชี (ปิดงวด)
+  function finRec(el) {
+    const T = plAggTrc(), Ac = plAggAcct();
+    const ms = [...new Set([].concat(T ? T.ms : [], Ac ? Ac.ms.filter((m) => !T || m >= T.ms[0]) : []))].sort();
+    if (!ms.length) { el.innerHTML = '<div class="card state">ยังไม่มีข้อมูลงบจาก TRCLOUD หรือฝ่ายบัญชี</div>'; return; }
+    const acc = (codes) => (m) => (Ac && Ac.ms.includes(m) ? sum(Ac.P.lines.filter((l) => codes.includes(l.code)), (l) => l.v[Ac.ms.indexOf(m)]) : null);
+    const trc = (codes) => (m) => (T && T.ms.includes(m) ? sum(T.P.accounts.filter((a) => codes.some((c) => a.acc.startsWith(c))), (a) => a.v[T.ms.indexOf(m)]) : null);
+    const wW = (m) => wmsOf(m, 'net', (r) => r.src !== 'F'), wF = (m) => wmsOf(m, 'net', (r) => r.src === 'F');
+    const R = [
+      { h: 'รายได้ค่าน้ำ + ค่าบริการรายเดือน' },
+      { l: 'WMS · ใบแจ้งหนี้ค่าน้ำ (สุทธิหลังส่วนลด/ใบลดหนี้)', f: wW, k: 'w' },
+      { l: 'TRCLOUD · 4001000 + 4101000', f: (m) => { const a = trc(['4001000'])(m), b = trc(['4101000'])(m); return a == null ? null : a + b; }, k: 't' },
+      { l: 'งบฝ่ายบัญชี · R1 + R2.1', f: (m) => { const a = acc(['R1'])(m), b = acc(['R2.1'])(m); return a == null ? null : a + b; }, k: 'a' },
+      { l: 'ส่วนต่าง TRCLOUD − WMS', d: ['t', 'w'] }, { l: 'ส่วนต่าง งบบัญชี − TRCLOUD', d: ['a', 't'] },
+      { h: 'รายได้ขายน้ำ (เฉพาะค่าน้ำ)' },
+      { l: 'TRCLOUD · 4001000', f: trc(['4001000']), k: 't2' }, { l: 'งบฝ่ายบัญชี · R1', f: acc(['R1']), k: 'a2' }, { l: 'ส่วนต่าง งบบัญชี − TRCLOUD', d: ['a2', 't2'] },
+      { h: 'อ้างอิง' }, { l: 'WMS · งานขาย/บริการอื่น (ใบแจ้งหนี้งานขาย)', f: wF, k: 'wf' },
+      { h: 'กำไร(ขาดทุน)สุทธิ' },
+      { l: 'TRCLOUD', f: (m) => (T && T.ms.includes(m) ? T.L.np[m] : null), k: 'tn' }, { l: 'งบฝ่ายบัญชี', f: (m) => (Ac && Ac.ms.includes(m) ? Ac.L.np[m] : null), k: 'an' }, { l: 'ส่วนต่าง งบบัญชี − TRCLOUD', d: ['an', 'tn'] },
+    ];
+    const vals = {}; R.forEach((r) => { if (r.k) vals[r.k] = Object.fromEntries(ms.map((m) => [m, r.f(m)])); });
+    const dv = (a, b, m) => (vals[a][m] == null || vals[b][m] == null ? null : vals[a][m] - vals[b][m]);
+    const tot = (o) => (ms.some((m) => o[m] == null) ? null : sum(ms, (m) => o[m]));
+    const cell = (v, isD) => `<td class="n${isD && v != null && Math.abs(v) >= 1 ? (Math.abs(v) >= 100000 ? ' v-bad' : ' v-warn') : ''}" data-v="${v == null ? '' : v.toFixed(2)}">${isD && v != null && Math.abs(v) < 1 ? '<span class="v-good">ตรง</span>' : fmtB(v)}</td>`;
+    const body = R.map((r) => {
+      if (r.h) return `<tr class="grp"><td colspan="${ms.length + 2}">${esc(r.h)}</td></tr>`;
+      if (r.d) { const o = Object.fromEntries(ms.map((m) => [m, dv(r.d[0], r.d[1], m)])); return `<tr class="ind"><td class="nw">${esc(r.l)}</td>${ms.map((m) => cell(o[m], 1)).join('')}${cell(tot(o), 1)}</tr>`; }
+      return `<tr><td class="nw">${esc(r.l)}</td>${ms.map((m) => cell(vals[r.k][m])).join('')}${cell(tot(vals[r.k]))}</tr>`; }).join('');
+    // ประเด็นที่ตรวจพบจากข้อมูล (คำนวณ ไม่ได้พิมพ์ตัวเลขไว้)
+    const iss = [];
+    ms.forEach((m) => { const d = dv('a2', 't2', m); if (d != null && Math.abs(d) >= 1) {
+      const rw = (S.regRows || []).find((r) => r.reg === 'AR00C-03022' && r.m === m), isM5 = rw && Math.abs(Math.abs(d) - rw.wat) < 1;
+      iss.push(`${mLong(m)}: รายได้ขายน้ำในงบบัญชี${d > 0 ? 'มากกว่า' : 'น้อยกว่า'} TRCLOUD ${baht(Math.abs(d))} บาท${isM5 ? ' — เท่ากับบิลหอถัง ม.5 ท่าเรือ (AR00C-03022) เดือนนี้พอดี: ฝ่ายบัญชีไม่รับรู้รายได้บิลนี้' : Math.abs(d) >= 1e6 ? ' — น่าจะเป็นรายการปรับปรุงในไฟล์งบที่ไม่ได้บันทึกใน TRCLOUD (ควรสอบถามฝ่ายบัญชี)' : ''}`); } });
+    const tc = Ac && (Ac.P.total_check || []).find((t) => /สุทธิ/.test(t.line));
+    if (tc) iss.push(`ไฟล์งบฝ่ายบัญชี: ช่อง "รวม" แสดงขาดทุนสุทธิ ${baht(-tc.file_total)} บาท แต่ผลรวมรายเดือนได้ ${baht(-tc.sum_months)} บาท (ต่าง ${baht(Math.abs(tc.diff))} บาท = หนี้สงสัยจะสูญที่ช่องรวมไม่ได้บวก) — ควรแจ้งฝ่ายบัญชีแก้ก่อนเสนอ`);
+    const guide = [['WMS (ยอดออกบิล)', 'ปริมาณน้ำ ลูกค้า ราคาเฉลี่ย ยอดออกบิล และลูกหนี้ — นับตามวันที่ออกใบแจ้งหนี้ ก่อน VAT', 'ใช้ติดตามการขายรายลูกค้า/ประเภท และตามหนี้ (หน้าการขาย หน้าลูกหนี้)'],
+      ['TRCLOUD (บันทึกบัญชี)', 'ยอดที่ฝ่ายบัญชีบันทึกในระบบ ณ วันที่ดึง — ยังไม่รวมรายการปรับปรุงปิดงวดที่ทำในไฟล์', 'ใช้ดูความเคลื่อนไหวล่าสุดก่อนฝ่ายบัญชีปิดงวด'],
+      ['งบฝ่ายบัญชี (ปิดงวด)', 'งบที่ฝ่ายบัญชีจัดทำเสนอ EXCOM รวมรายการปรับปรุงแล้ว มีปีก่อนให้เทียบ', '<b>ใช้เป็นตัวเลขทางการ</b> สำหรับกำไรขาดทุน (ค่าเริ่มต้นของแท็บการเงิน)']];
+    el.innerHTML = `
+      <div class="card"><div class="card-head"><div><h3>ใช้ตัวเลขแหล่งไหน ตอบคำถามอะไร</h3><div class="hint">3 แหล่งวัดคนละอย่าง ตัวเลขจึงไม่จำเป็นต้องเท่ากัน · ตารางด้านล่างแสดงว่าต่างกันตรงไหน</div></div></div>
+        <div class="tbl-wrap"><table class="t"><thead><tr><th>แหล่ง</th><th>วัดอะไร</th><th>ควรใช้เมื่อ</th></tr></thead><tbody>${guide.map((g) => `<tr><td class="nw"><b>${g[0]}</b></td><td>${g[1]}</td><td>${g[2]}</td></tr>`).join('')}</tbody></table></div></div>
+      ${iss.length ? `<div class="note-box" style="margin-top:16px"><span class="ic">⚠</span><div><b>ประเด็นที่พบจากการกระทบยอด</b><ul style="margin:4px 0 0;padding-left:18px">${iss.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div>` : ''}
+      <div class="grid" style="margin-top:16px">
+        ${card('c-rec', `กระทบยอดรายเดือน ${mLabel(ms[0])}–${mLabel(ms[ms.length - 1])}`, 'หน่วยบาท ก่อน VAT · ส่วนต่าง: ตรง = เท่ากัน · ส้ม = ต่างเล็กน้อย · แดง = ต่าง ≥ 100,000 บาท · – = แหล่งนั้นยังไม่มีข้อมูลเดือนนี้', '',
+          `<div class="tbl-wrap"><table class="t pl-t" data-csvable="1" style="min-width:${360 + ms.length * 105 + 120}px"><thead><tr><th>บาท</th>${ms.map((m) => `<th class="n">${mLabel(m)}</th>`).join('')}<th class="n">รวม</th></tr></thead><tbody>${body}</tbody></table></div>`, { csv: 1 })}
+      </div>
+      <p class="small muted" style="margin-top:8px">WMS: ${esc(dLabel(S.asof))} · ${T ? T.src : 'ไม่มีข้อมูล TRCLOUD'} · ${Ac ? Ac.src : 'ไม่มีไฟล์งบฝ่ายบัญชี'} · WMS นับตามวันที่ออกเอกสาร (รายงาน WMS) ส่วน TRCLOUD/งบบัญชีนับตามงวดบัญชี จึงต่างกันได้เมื่อบิลออกข้ามเดือน</p>`;
   }
 
   function pFinance(el) {
-    const A = plAgg(), tab = FIN_TABS.some((t) => t[0] === S.ftab) ? S.ftab : A ? 'sum' : 'wms';
-    $('head-tools').innerHTML = `<div class="seg2" role="group" aria-label="มุมมองหน้าการเงิน">${FIN_TABS.map(([k, t]) => `<button type="button" data-ft="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div>`;
+    const hasA = !!(S.d.pl_acct && S.d.pl_acct.lines), hasT = !!(S.d.pl && S.d.pl.accounts);
+    const src = FIN_SRC.some((s) => s[0] === S.fsrc) && (S.fsrc === 'acct' ? hasA : hasT) ? S.fsrc : hasA ? 'acct' : 'trc';
+    const A = hasA || hasT ? plAgg(src) : null, tab = FIN_TABS.some((t) => t[0] === S.ftab) ? S.ftab : A ? 'sum' : 'wms';
+    const srcSeg = ['sum', 'pnl', 'ytd'].includes(tab) && hasA && hasT ? `<div class="seg2" role="group" aria-label="แหล่งข้อมูลงบ" style="margin-left:8px">${FIN_SRC.map(([k, t]) => `<button type="button" data-fs="${k}" aria-pressed="${k === src}">${t}</button>`).join('')}</div>` : '';
+    $('head-tools').innerHTML = `<div class="seg2" role="group" aria-label="มุมมองหน้าการเงิน">${FIN_TABS.map(([k, t]) => `<button type="button" data-ft="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div>${srcSeg}`;
     $('head-tools').querySelectorAll('[data-ft]').forEach((b) => b.addEventListener('click', () => { S.ftab = b.dataset.ft; render({ still: true }); }));
-    if (tab === 'wms') return finWms(el, A);
+    $('head-tools').querySelectorAll('[data-fs]').forEach((b) => b.addEventListener('click', () => { S.fsrc = b.dataset.fs; render({ still: true }); }));
+    if (tab === 'wms') return finWms(el, hasT ? plAggTrc() : null);
     setTitle('การเงิน · ' + FIN_TABS.find((t) => t[0] === tab)[1]);
-    if (!A) { el.innerHTML = '<div class="card state">ยังไม่มีไฟล์ data/pl.json (งบกำไรขาดทุนรายเดือนจาก TRCLOUD) — สร้างด้วย py scripts/pl_build.py</div>'; return; }
-    setScope(`TRCLOUD A3 งบกำไรขาดทุน · ดึง ${dShort(A.P.pulled)}`);
+    if (tab === 'rec') { setScope('WMS · TRCLOUD · งบฝ่ายบัญชี'); return finRec(el); }
+    if (!A) { el.innerHTML = '<div class="card state">ยังไม่มีข้อมูลงบ — นำเข้างบฝ่ายบัญชีด้วย py scripts/acct_pl_import.py หรือ TRCLOUD ด้วย py scripts/pl_build.py</div>'; return; }
+    setScope(`${A.name} · ${A.key === 'acct' ? 'รับไฟล์ ' + dShort(A.P.received) : 'ดึง ' + dShort(A.P.pulled)}`);
     if (tab === 'pnl') return finPnl(el, A);
     if (tab === 'ytd') return finYtd(el, A);
     return finSummary(el, A);
@@ -1238,11 +1334,12 @@
   // ---------- แหล่งข้อมูลและสถานะ KPI (สถานะข้อมูล) ----------
   function pDataSrc(el) {
     setScope('สถานะแหล่งข้อมูลทุกหน้า');
-    const snap = S.cfg.snapshot || {}, F = S.d.finance, PJ = S.d.projects, MN = S.d.maintenance, R = S.d.trc_recon, PL = S.d.pl;
+    const snap = S.cfg.snapshot || {}, F = S.d.finance, PJ = S.d.projects, MN = S.d.maintenance, R = S.d.trc_recon, PL = S.d.pl, PA2 = S.d.pl_acct;
     const ok = (t) => `<span class="pill up">${t}</span>`, wt = (t) => `<span class="pill warn">${t}</span>`, na = (t) => `<span class="pill na">${t}</span>`;
     const src = [
       ['WMS (ฐานข้อมูลค่าน้ำ)', 'PostgreSQL hea_uat · อ่านอย่างเดียว · Snapshot', snap.asof ? dLabel(snap.asof) : dLabel(S.asof), `${dLabel(S.d._start || snap.start)} – ${dLabel(S.asof)}`, ok('ใช้ได้'), 'รายได้ตามใบแจ้งหนี้ ลูกค้า การใช้น้ำ ลูกหนี้ คำร้อง จดมาตร'],
       ['TRCLOUD · บัญชีแยกประเภท', 'HEA-TRCLOUD get_ledger · อ่านอย่างเดียว', F ? dLabel(F.pulled) : '–', F ? `${dLabel(F.from)} – ${dLabel(F.to)}` : '–', F ? wt('บางบัญชี') : na('ไม่มีไฟล์'), 'ต้นทุนระบบผลิต 7 บัญชี (มุมมองเดิมในหน้าการเงิน)'],
+      ['งบฝ่ายบัญชี · กำไรขาดทุนรายเดือน', PA2 ? `${esc(PA2.file)} · ชีต ${esc(PA2.sheet)} · scripts/acct_pl_import.py` : 'ไฟล์ EXCOM FS ของฝ่ายบัญชี', PA2 ? dLabel(PA2.received) : '–', PA2 ? `${mLong(PA2.months[0])} – ${mLong(PA2.months[PA2.months.length - 1])}` : '–', PA2 ? ok('ใช้เป็นหลัก') : na('ไม่มีไฟล์'), 'แหล่งหลักของแท็บการเงิน · ตรวจยอดรวมย่อยรายเดือนกับไฟล์ทุกเดือน · แท็บกระทบยอด 3 แหล่ง'],
       ['TRCLOUD · งบกำไรขาดทุนรายเดือน', 'HEA-TRCLOUD A3 get_profit_and_loss_live · อ่านอย่างเดียว · ดึงทีละเดือน', PL ? dLabel(PL.pulled) : '–', PL ? `${mLong(PL.months[0])} – ${mLong(PL.months[PL.months.length - 1])}` : '–', PL ? wt('ผลเบื้องต้น') : na('ไม่มีไฟล์'), 'Financial Summary · Management P&L · YTD งวดบัญชี · ปี 2568 ใน TRCLOUD เป็น 0 จึงไม่เทียบปีก่อนด้านบัญชี'],
       ['TRCLOUD · กระทบยอด BL/IV/RV', 'เอกสารขาย TRCLOUD เทียบ WMS', R ? dLabel(R.trc_pulled) : '–', R ? mLong(R.month) : '–', R ? ok('ใช้ได้') : na('ไม่มีไฟล์'), 'ติดตามเอกสารที่ส่งไม่ครบ/ผูกผิด · ไม่ใช้ PO/AP/EXP · ไม่นำยอดไปบวกกับ WMS'],
       ['ClickUp · Space HEA', 'Workspace 90182760752 · อ่านอย่างเดียว', PJ ? dLabel(String(PJ.fetched_at).slice(0, 10)) : '–', PJ ? 'ทุกงานที่ไม่ปิด/ปิดแล้ว' : '–', PJ ? ok('ใช้ได้') : na('ไม่มีไฟล์'), 'สถานะโครงการ งานเกินกำหนด งานถัดไป'],
@@ -1295,7 +1392,7 @@
     customers: { t: 'ลูกค้า', f: ['from', 'to', 'br', 'ty'], sub: 'ลูกค้าที่ออกบิล ลูกค้าใหม่ คำร้องติดตั้ง และการคงอยู่ของลูกค้า' },
     collections: { t: 'การจัดเก็บและลูกหนี้', f: ['from', 'to', 'br', 'ty', 'asof'], sub: 'รับชำระตามใบเสร็จ WMS และอายุลูกหนี้ ณ วันอ้างอิง' },
     meter: { t: 'การจดมาตรและออกใบแจ้งหนี้', f: [], sub: 'ความคืบหน้าการจดมาตรรอบล่าสุด และการติดตามเอกสาร BL/IV ใน TRCLOUD' },
-    finance: { t: 'การเงิน', f: [], sub: 'งบกำไรขาดทุนจาก TRCLOUD (ผลเบื้องต้น) และยอดออกบิลตาม WMS แสดงแยกกัน ไม่นำมารวมกัน' },
+    finance: { t: 'การเงิน', f: [], sub: 'งบกำไรขาดทุนจากฝ่ายบัญชี (หลัก) และ TRCLOUD (ผลเบื้องต้น) · กระทบยอดกับยอดออกบิล WMS' },
     projects: { t: 'โครงการ', f: [], sub: 'เน้นโครงการฝ่าย Operation (แหล่งน้ำ การผลิต ซ่อมบำรุง/มิเตอร์ Outsource) จาก ClickUp Space HEA · เลือก “ทั้งหมด” เพื่อดูทุก List' },
     growth: { t: 'ภาพรวมการเติบโต', f: ['from', 'to', 'br', 'ty'], sub: 'เทียบกับช่วงเดียวกันปีก่อน ตามบริการ กลุ่มลูกค้า และพื้นที่ · ใบแจ้งหนี้ WMS ไม่รวม VAT' },
     maint: { t: 'ซ่อมบำรุง', f: [], sub: 'งานซ่อมจากไฟล์ Factorium แยกระบบผลิต IT สำนักงาน และยานพาหนะ' },
@@ -1416,7 +1513,7 @@
     const prevLine = { name: 'ปีก่อน (เดือนเดียวกัน)', type: 'line', noPulse: true, symbolSize: 7, lineStyle: { width: 2, type: 'dashed', color: C.text2 }, itemStyle: { color: C.text2 },
       data: months.map((m) => { const pm = addM(m, -12); return pm >= S.months[0] ? round2(sum(S.sales.filter((r) => r.m === pm && okBr(r.br) && okTy(r.ty)), (r) => r.net)) : null; }) };
     const all = series.concat([prevLine]);
-    chart($('ch-trend'), { xAxis: catAxis(months.map((m) => mLabel(m) + (S.pwaMissing.includes(m) || m === LOSS_M || (tankMark(m) && okTy('T2.3')) ? ' ⚠' : ''))), yAxis: valAxis(), series: all, tooltip: { ...chartTT(), formatter: ttMoney() } });
+    chart($('ch-trend'), { xAxis: catAxis(months.map((m) => mLabel(m) + (S.pwaMissing.includes(m) || m === LOSS_M || (tankMark(m) && okHT()) ? ' ⚠' : ''))), yAxis: valAxis(), series: all, tooltip: { ...chartTT(), formatter: ttMoney() } });
     chartTable('c-trend', months.map(mLabel), all.map((s) => ({ name: s.name, data: s.data })));
     arChart('ch-arov', 'c-arov', ar);
     custChart('ch-custov', 'c-custov', from, to);
@@ -1495,7 +1592,7 @@
       <div class="kpis">
         ${tile('รายได้สุทธิ (ไม่รวม VAT)', mb(cur.net), 'ล้านบาท', `${int(cur.docs)} ใบแจ้งหนี้ · ค่าน้ำ ${baht(cur.wat)} · ค่าบริการ ${baht(cur.svc)} · ส่วนลด ${baht(cur.disc)} · ใบลดหนี้ ${baht(Math.abs(cur.cn))}`, 'target')}
         ${tile('ปริมาณน้ำ', int(cur.units), 'ลบ.ม.', `เฉลี่ย ${int(months.length ? cur.units / months.length : 0)} ลบ.ม./เดือน`)}
-        ${tile('ราคาเฉลี่ย', avgP == null ? '–' : nf2.format(avgP), 'บาท/ลบ.ม.', R.ty === 'T2.3' ? 'หอถังสูง Fix Rate 5 บาท/ลบ.ม.' : 'รายได้สุทธิ ÷ ปริมาณน้ำ')}
+        ${tile('ราคาเฉลี่ย', avgP == null ? '–' : nf2.format(avgP), 'บาท/ลบ.ม.', HT_TYS.includes(R.ty) ? 'หอถังสูง Fix Rate 5 บาท/ลบ.ม.' : 'รายได้สุทธิ ÷ ปริมาณน้ำ')}
         ${tile('ค้างชำระทั้งหมด (รวม VAT)', baht(ar.ar), 'บาท', `${int(ar.n)} ใบรอชำระ · ณ ${dLabel(S.asof)} · ไม่ขึ้นกับช่วงเดือนที่เลือก`, ar.ar ? 'warn' : '')}
         ${tile('เกินกำหนดชำระ', baht(ar.overdue || 0), 'บาท', od.length ? `${int(od.length)} ใบ · ค้างนานสุด ${int(oldest)} วัน (ครบกำหนด ${dLabel(ar.oldest_due)})` : 'ไม่มีใบเกินกำหนด', ar.overdue ? 'warn' : '', ar.overdue ? 'v-bad' : '')}
       </div>
@@ -1558,13 +1655,13 @@
       ['ส่วนลด', C.disc, (m) => -salesAgg(m, m).disc],
       ['ใบลดหนี้', C.neutral, (m) => salesAgg(m, m).cn],
     ].map(([name, color, f]) => ({ name, type: 'bar', stack: 'c', barMaxWidth: 34, itemStyle: barStyle(color), data: months.map((m) => round2(f(m))) }));
-    chart($('ch-comp'), { legend: { ...chartLegend(), type: 'scroll' }, xAxis: catAxis(months.map((m) => mLabel(m) + (m === LOSS_M || (tankMark(m) && okTy('T2.3')) ? ' ⚠' : ''))), yAxis: valAxis(), series: comp, tooltip: { ...chartTT(), formatter: ttMoney() } });
+    chart($('ch-comp'), { legend: { ...chartLegend(), type: 'scroll' }, xAxis: catAxis(months.map((m) => mLabel(m) + (m === LOSS_M || (tankMark(m) && okHT()) ? ' ⚠' : ''))), yAxis: valAxis(), series: comp, tooltip: { ...chartTT(), formatter: ttMoney() } });
     chartTable('c-comp', months.map(mLabel), comp.map((s) => ({ name: s.name, data: s.data })));
     const us = [
       { name: 'ปริมาณขาย', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.navy), data: months.map((m) => { const a = salesAgg(m, m); return a.units - a.free; }) },
       { name: 'ปริมาณน้ำฟรี', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.sky), data: months.map((m) => salesAgg(m, m).free) },
     ];
-    chart($('ch-units'), { xAxis: catAxis(months.map((m) => mLabel(m) + (salesAgg(m, m).legacyNoUnits ? '*' : '') + (m === LOSS_M || (tankMark(m) && okTy('T2.3')) ? ' ⚠' : ''))), yAxis: valAxis((v) => nf0.format(v / 1000) + 'k'), series: us, tooltip: { ...chartTT(), formatter: ttMoney('u') } });
+    chart($('ch-units'), { xAxis: catAxis(months.map((m) => mLabel(m) + (salesAgg(m, m).legacyNoUnits ? '*' : '') + (m === LOSS_M || (tankMark(m) && okHT()) ? ' ⚠' : ''))), yAxis: valAxis((v) => nf0.format(v / 1000) + 'k'), series: us, tooltip: { ...chartTT(), formatter: ttMoney('u') } });
     chartTable('c-units', months.map(mLabel), us.map((s) => ({ name: s.name, data: s.data })), 'u');
 
     // by type
@@ -1627,7 +1724,7 @@
     const months = monthsBetween(from, to);
     const act = latestActive(to), actY = addM(to, -12) >= S.months[0] ? latestActive(addM(to, -12)) : null;
     // ลูกค้าใหม่ = ใบแจ้งหนี้ค่าน้ำใบแรกในช่วง · กปภ./ทอท./หอถัง อบต. (T2.2/T3.1/T2.3) ใบแรกในระบบใหม่เป็นการย้ายเข้าระบบ ไม่ใช่ลูกค้าใหม่ → แยกออก
-    const NEWX = ['T2.2', 'T2.3', 'T3.1'];
+    const NEWX = ['T2.2', 'T2.3', 'T2.3M5', 'T3.1'];
     const nr = S.cust.filter((r) => inR(r.m, from, to) && okBr(r.br) && okTy(r.ty));
     const newAll = sum(nr, (r) => r.new), newMv = sum(nr.filter((r) => NEWX.includes(r.ty)), (r) => r.new), newc = newAll - newMv;
     const newTy = {}; nr.filter((r) => !NEWX.includes(r.ty)).forEach((r) => { newTy[r.ty] = (newTy[r.ty] || 0) + r.new; });
@@ -1838,7 +1935,8 @@
     { k: 'T1', name: 'T1', tys: ['T1'], cat: 'g' },
     { k: 'T2', name: 'T2 (รวม T2.1 ตำรวจ)', tys: ['T2', 'T2.1'], cat: 'g' },
     { k: 'T3', name: 'T3', tys: ['T3'], cat: 'g' },
-    { k: 'HT', name: 'อบต.ไม้ขาว (หอถังสูง)', tys: ['T2.3'], cat: 'g' },
+    { k: 'HT', name: 'อบต.ไม้ขาว (หอถังสูง ยกเว้น ม.5)', tys: ['T2.3'], cat: 'g' },
+    { k: 'M5', name: 'หอถัง ม.5 ท่าเรือ (AR00C-03022)', tys: ['T2.3M5'], cat: 'g' },
     { k: 'AOT', name: 'ทอท. (สนามบิน)', tys: ['T3.1'], cat: 'c' },
     { k: 'PWA', name: 'กปภ. (ขายส่ง)', tys: ['T2.2'], cat: 'c' },
   ];
@@ -1907,7 +2005,7 @@
     const A = actionPlan().slice(0, 4);
     const kp = (label, v, unit, cmp, sub, cls = '') => `<div class="sk ${cls}"><div class="sk-l">${label}</div><div class="sk-v">${v}<small>${unit}</small></div>${cmp ? `<div class="sk-c">${cmp}</div>` : ''}${sub ? `<div class="sk-s">${sub}</div>` : ''}</div>`;
     const mm = (v) => nf2.format(v / 1e6);
-    const snapRow = (r) => `            <tr class="${r.g.cls || ''}"><td>${esc(r.g.name)}${r.g.k === 'HT' && morganMissing() ? ` <small class="note-w" title="${esc(MORGAN_TXT)}">⚠ ไม่รวม ม.มอร์แกน</small>` : ''}${r.g.k === 'HT' ? tankNotes([M, Mp, My].concat(ytdMs, ytdPs)).map((n) => `<br><small class="note-w" title="${esc(n.txt)}">⚠ ${esc(n.short)}</small>`).join('') : ''}${r.g.k === 'PWA' && lastPwa && lastPwa < M ? `<br><small class="neg">บิลสุดท้าย ${mLabel(lastPwa)}</small>` : ''}</td><td class="n"><b>${mm(r.c.net)}</b></td><td class="n">${cmpCellV(r.c.net, r.p.net)}</td><td class="n">${cmpCellV(r.c.net, r.y.net)}</td>
+    const snapRow = (r) => `            <tr class="${r.g.cls || ''}"><td>${esc(r.g.name)}${r.g.k === 'M5' && morganMissing() ? ` <small class="note-w" title="${esc(MORGAN_TXT)}">⚠ ไม่รวม ม.มอร์แกน</small>` : ''}${r.g.k === 'HT' ? tankNotes([M, Mp, My].concat(ytdMs, ytdPs)).map((n) => `<br><small class="note-w" title="${esc(n.txt)}">⚠ ${esc(n.short)}</small>`).join('') : ''}${r.g.k === 'PWA' && lastPwa && lastPwa < M ? `<br><small class="neg">บิลสุดท้าย ${mLabel(lastPwa)}</small>` : ''}</td><td class="n"><b>${mm(r.c.net)}</b></td><td class="n">${cmpCellV(r.c.net, r.p.net)}</td><td class="n">${cmpCellV(r.c.net, r.y.net)}</td>
             <td class="n">${r.c.units ? nf2.format(r.c.pnet / r.c.units) : '–'} <small class="muted">(${r.y.units ? nf2.format(r.y.pnet / r.y.units) : '–'})</small></td>
             <td class="n">${mm(r.a.net)}</td><td class="n">${cmpCellV(r.a.net, r.b.net)}</td><td class="n">${pct(shareD.ytd ? r.a.net / shareD.ytd : null)}</td>
             <td class="n">${r.g.cat === 'g' && r.c.cust ? int(r.c.net / r.c.cust) + ` <small class="muted">(${r.y.cust ? int(r.y.net / r.y.cust) : '–'})</small>` : '–'}</td>
@@ -1973,7 +2071,7 @@
       rows: rows.map((r) => ({ k: r.g.k, name: r.g.name, cat: r.g.cat, c: r.c, p: r.p, y: r.y, a: r.a, b: r.b, tr: r.tr, sp: r.sp })),
       fee: { c: feeC, p: feeP, y: feeY, a: feeA, b: feeB }, trendMs, season: { year: seasonY, idx: sIdx, hi, lo }, better, worse,
       drought: { m: Y + '-05', t3: snapMonth(Y + '-05', ['T3']).net, t3prev: snapMonth(Y + '-04', ['T3']).net },
-      trend: [['T1', ['T1']], ['T2', ['T2', 'T2.1']], ['T3', ['T3']], ['ทอท.', ['T3.1']], ['กปภ.', ['T2.2']], ['อบต.ไม้ขาว', ['T2.3']]].map(([n, t]) => ({ name: n, data: trendMs.map((m) => round2(snapMonth(m, t).net)) })),
+      trend: [['T1', ['T1']], ['T2', ['T2', 'T2.1']], ['T3', ['T3']], ['ทอท.', ['T3.1']], ['กปภ.', ['T2.2']], ['อบต.ไม้ขาว', HT_TYS]].map(([n, t]) => ({ name: n, data: trendMs.map((m) => round2(snapMonth(m, t).net)) })),
       actions: actionPlan().map((a) => ({ p: a.p, t: a.t, what: a.what.replace(/<[^>]+>/g, ''), imp: a.imp, own: a.own, kpi: a.kpi })),
       ar: (() => { const x = arAgg(); return { total: x.total, overdue: x.overdue, b4: x.b[4] }; })() };
     window.HEASnap = S.snapData;
@@ -1982,7 +2080,7 @@
     // แยกลูกค้าสัญญา · อบต.ไม้ขาว (หอถังสูง) = เฉดเข้มของสี T2 (อยู่กลุ่มลูกค้าทั่วไป) · ตัวเลขในแท่ง = ล้านบาท 1 ตำแหน่ง (แสดงเมื่อ ≥ 0.6 ล้าน) · บนแท่ง = รวม
     const hx = (c) => /^#[0-9a-f]{6}$/i.test(c);
     const htC = hx(C.oliveChart) ? mixHex(C.oliveChart, '#000000', 0.38) : '#45612F';
-    const SEGS = [['T1', ['T1'], C.sky], ['T2 (รวม T2.1)', ['T2', 'T2.1'], C.oliveChart], ['อบต.ไม้ขาว (หอถังสูง)', ['T2.3'], htC], ['T3', ['T3'], C.navy], ['ทอท.', ['T3.1'], '#E8833A'], ['กปภ.', ['T2.2'], C.neutral]];
+    const SEGS = [['T1', ['T1'], C.sky], ['T2 (รวม T2.1)', ['T2', 'T2.1'], C.oliveChart], ['อบต.ไม้ขาว (หอถังสูง)', HT_TYS, htC], ['T3', ['T3'], C.navy], ['ทอท.', ['T3.1'], '#E8833A'], ['กปภ.', ['T2.2'], C.neutral]];
     const lum = (c) => { if (!hx(c)) return 0; const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]; };
     const ser = SEGS.map(([name, tys, color]) => ({ name, type: 'bar', stack: 's', barMaxWidth: 30, itemStyle: barStyle(color),
       label: { show: true, position: 'inside', fontSize: 9.5, fontFamily: 'Prompt', color: lum(color) > 150 ? '#1C1C1E' : '#FFFFFF', formatter: (p) => (p.value >= 6e5 ? nf1.format(p.value / 1e6) : '') },
@@ -2057,7 +2155,7 @@
         if (rs.length) A.push({ p: 2, t: 'มิเตอร์ที่จดได้เลขเดิมซ้ำ ≥ 3 รอบ', what: `${int(rs.length)} รายเคยใช้น้ำแล้วเลขมาตรไม่ขยับ (${int(rs.filter((r) => r.streak >= 6).length)} รายนานเกิน 6 รอบ) — แนวทาง: ส่งรายชื่อให้หน้างานตรวจว่ามิเตอร์เสียหรือไม่มีผู้ใช้น้ำ และเปลี่ยนมิเตอร์ที่เสีย`,
           imp: `≈ ${mb(bm * 12)} ล้านบาท/ปี (ประมาณ ถ้ามิเตอร์เสียจริง)`, own: 'ฝ่ายปฏิบัติการ/ทีมจดมาตร', kpi: 'จำนวนมิเตอร์ใช้ 0 ≥ 3 รอบ · น้ำสูญเสีย', pg: 'meter' }); } }
     // 5) อัตราหอถัง
-    { const g = revAgg(), gY = Number(S.d.revenue_groups.window[1].slice(0, 4)), h = g('T2.3', gY), mo = Number(S.d.revenue_groups.window[1].slice(5, 7));
+    { const g = revAgg(), gY = Number(S.d.revenue_groups.window[1].slice(0, 4)), h = ((a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, (a[k] || 0) + (b[k] || 0)])))(g('T2.3', gY), g('T2.3M5', gY)), mo = Number(S.d.revenue_groups.window[1].slice(5, 7));
       if (h.units && okBr('ไม้ขาว')) A.push({ p: 3, t: 'อัตราน้ำ อบต.ไม้ขาว (หอถังสูง) ต่ำสุดทุกกลุ่ม', what: `ใช้น้ำ ${int(h.units)} ลบ.ม. ที่ ${nf2.format(h.wnet / h.units)} บาท/ลบ.ม. — อาจใช้เป็นประเด็นเมื่อเจรจา/ทบทวนเงื่อนไขสัญญา`,
         imp: `ทุก +1 บาท/ลบ.ม. ≈ +${mb(h.units / mo * 12)} ล้านบาท/ปี`, own: 'ผู้บริหาร + กฎหมาย/สัญญา', kpi: 'บาท/ลบ.ม. หอถัง', pg: 'revenue' }); }
     // 6) ข้อมูล
@@ -2096,7 +2194,7 @@
   ];
   // ================= รายได้ตามกลุ่มลูกค้า (รายงานสำหรับผู้บริหาร) =================
   const RG = [
-    { k: 'T1', name: 'T1 อัตราก้าวหน้า', cat: 'g' }, { k: 'T2', name: 'T2 อัตราก้าวหน้า', cat: 'g' }, { k: 'T2.1', name: 'T2.1 ตำรวจภูธรภาค 8', cat: 'g' }, { k: 'T3', name: 'T3 อัตราก้าวหน้า', cat: 'g' }, { k: 'T2.3', name: 'อบต.ไม้ขาว (หอถังสูง)', cat: 'g' },
+    { k: 'T1', name: 'T1 อัตราก้าวหน้า', cat: 'g' }, { k: 'T2', name: 'T2 อัตราก้าวหน้า', cat: 'g' }, { k: 'T2.1', name: 'T2.1 ตำรวจภูธรภาค 8', cat: 'g' }, { k: 'T3', name: 'T3 อัตราก้าวหน้า', cat: 'g' }, { k: 'T2.3', name: 'อบต.ไม้ขาว (หอถังสูง ยกเว้น ม.5)', cat: 'g' }, { k: 'T2.3M5', name: 'หอถัง ม.5 ท่าเรือ (AR00C-03022)', cat: 'g' },
     { k: 'T3.1', name: 'ทอท. (ท่าอากาศยานภูเก็ต)', cat: 'c' }, { k: 'T2.2', name: 'กปภ. (ขายส่ง)', cat: 'c' },
   ];
   const rgOf = (ty) => (RG.find((g) => g.k === ty) ? ty : 'other');
@@ -2161,7 +2259,7 @@
     const trs = [];
     trs.push({ head: 'ลูกค้าทั่วไป' });
     // หอถัง อบต.: ระบบเดิมบิลรวมทะเบียนเดียว ระบบใหม่ (มี.ค. 69) แยกทะเบียนรายหอ — ไม่เทียบจำนวนราย/รายได้ต่อรายกับปีก่อน
-    rows.filter((r) => r.g.cat === 'g').forEach((r) => trs.push(r.g.k === 'T2.3' ? { ...tRow(r.g.name, r.a, r.b), nc: 1, np: 1 } : tRow(r.g.name, r.a, r.b)));
+    rows.filter((r) => r.g.cat === 'g').forEach((r) => trs.push(HT_TYS.includes(r.g.k) ? { ...tRow(r.g.name, r.a, r.b), nc: 1, np: 1 } : tRow(r.g.name, r.a, r.b)));
     trs.push(tRow('รวมลูกค้าทั่วไป', subtotal('g', Y1), subtotal('g', Y0), 'sub'));
     trs.push({ head: 'ลูกค้าสัญญารายใหญ่' });
     rows.filter((r) => r.g.cat === 'c').forEach((r) => trs.push({ ...tRow(r.g.name, r.a, r.b), nc: 1 }));
@@ -2179,7 +2277,7 @@
       <tr class="gh"><th rowspan="2">กลุ่มลูกค้า</th><th class="c-g gs" colspan="4">รายได้ (ล้านบาท)</th><th class="c-g gs" colspan="5">ปริมาณน้ำและราคาต่อหน่วย</th><th class="c-g gs" colspan="5">ลูกค้า</th></tr>
       <tr><th class="n gs">${L0}</th><th class="n">${L1}</th><th class="n">YoY</th><th class="n">สัดส่วน</th>
       <th class="n gs">ลบ.ม. ${L1}</th><th class="n">YoY</th><th class="n">สัดส่วน</th><th class="n">บาท/ลบ.ม. ${L0s}</th><th class="n">บาท/ลบ.ม. ${L1s}</th><th class="n gs">ราย ${L1}</th><th class="n">YoY</th><th class="n">สัดส่วน</th><th class="n">บาท/ราย/เดือน ${L0s}</th><th class="n">บาท/ราย/เดือน ${L1s}</th></tr></thead><tbody>
-      ${trs.map((r) => r.head ? `<tr class="grp"><td colspan="15">${r.head}</td></tr>` : `<tr class="${r.cls || ''}"><td>${esc(r.label)}${r.label.startsWith('อบต.ไม้ขาว') && morganMissing() ? ` <span class="pill warn" title="${esc(MORGAN_TXT)}">⚠ ไม่รวม ม.มอร์แกน</span>` : ''}${r.label.startsWith('อบต.ไม้ขาว') ? tankNotes(monthsBetween(W[2].slice(0, 7), W[1].slice(0, 7))).map((n) => ` <span class="pill warn" title="${esc(n.txt)}">⚠ ${esc(n.short)}</span>`).join('') : ''}${r.label.startsWith('กปภ') && pwaGap.length ? ` <span class="pill warn" title="${esc(pwaTxt(pwaGap))}">⚠ ไม่มีรายได้ ${pwaGap.length} เดือน</span>` : ''}</td>
+      ${trs.map((r) => r.head ? `<tr class="grp"><td colspan="15">${r.head}</td></tr>` : `<tr class="${r.cls || ''}"><td>${esc(r.label)}${r.label.startsWith('หอถัง ม.5') && morganMissing() ? ` <span class="pill warn" title="${esc(MORGAN_TXT)}">⚠ ไม่รวม ม.มอร์แกน</span>` : ''}${r.label.startsWith('อบต.ไม้ขาว') ? tankNotes(monthsBetween(W[2].slice(0, 7), W[1].slice(0, 7))).map((n) => ` <span class="pill warn" title="${esc(n.txt)}">⚠ ${esc(n.short)}</span>`).join('') : ''}${r.label.startsWith('กปภ') && pwaGap.length ? ` <span class="pill warn" title="${esc(pwaTxt(pwaGap))}">⚠ ไม่มีรายได้ ${pwaGap.length} เดือน</span>` : ''}</td>
         <td class="n gs muted" ${mbv(r.b.net)}>${mb(r.b.net)}</td><td class="n" ${mbv(r.a.net)}><b>${mb(r.a.net)}</b></td><td class="n">${r.b.net ? pillChg(r.a.net, r.b.net) : '–'}</td><td class="n">${pct(t1 ? r.a.net / t1 : null)}</td>
         <td class="n gs">${r.a.units ? int(r.a.units) : '–'}</td><td class="n">${chgN(r.a.units, r.b.units)}</td><td class="n">${r.a.units && W1.units ? pct(r.a.units / W1.units) : '–'}</td><td class="n">${fmtPU(r.b.units ? r.b.wnet / r.b.units : null)}</td><td class="n">${fmtPU(r.a.units ? r.a.wnet / r.a.units : null)}</td>
         <td class="n gs">${r.a.cust ? int(r.a.cust) : '–'}</td><td class="n">${r.nc ? '<span class="muted" title="นับตามทะเบียนมาตร ปีก่อนบางรายออกบิลรวมใบเดียว — ไม่เทียบจำนวนราย">–</span>' : chgN(r.a.cust, r.b.cust)}</td><td class="n">${r.a.cust && W1.cust ? pct(r.a.cust / W1.cust) : '–'}</td><td class="n">${r.np ? '<span class="muted" title="ปีก่อนออกบิลรวมทะเบียนเดียว — ไม่เทียบรายได้ต่อราย">–</span>' : r.b.cm ? int(r.b.net / r.b.cm) : '–'}</td><td class="n">${r.a.cm ? int(r.a.net / r.a.cm) : '–'}</td></tr>`).join('')}
@@ -2206,7 +2304,7 @@
 
     // insight (คำนวณจากข้อมูล)
     const g1 = subtotal('g', Y1), g0 = subtotal('g', Y0);
-    const T3 = A('T3', Y1), T3b = A('T3', Y0), T2 = A('T2', Y1), T2b = A('T2', Y0), HT = A('T2.3', Y1), AOT = A('T3.1', Y1), PW = A('T2.2', Y1);
+    const T3 = A('T3', Y1), T3b = A('T3', Y0), T2 = A('T2', Y1), T2b = A('T2', Y0), HT = ((a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, (a[k] || 0) + (b[k] || 0)])))(A('T2.3', Y1), A('T2.3M5', Y1)), AOT = A('T3.1', Y1), PW = A('T2.2', Y1);
     const ex1 = t1 - pwa1, ex0 = t0 - pwa0;
     const moov = moo.filter((x) => x.n0 > 300000 && x.moo !== 'ไม่ระบุหมู่').map((x) => ({ ...x, c: chg(x.n1, x.n0) })).sort((a, b) => a.c - b.c);
     const ins = [];
@@ -2275,7 +2373,7 @@
     const short = (n) => n.replace(' อัตราก้าวหน้า', '').replace(' (ท่าอากาศยานภูเก็ต)', '').replace(' (ขายส่ง)', '').replace(' (หอถังสูง)', '').replace(' ตำรวจภูธรภาค 8', ' ตำรวจ');
     const T21C = /^#[0-9a-f]{6}$/i.test(C.oliveChart) && /^#[0-9a-f]{6}$/i.test(C.surface || '') ? mixHex(C.oliveChart, C.surface, 0.55) : '#C9D9B6';
     const txtOn = (hex) => { if (!/^#[0-9a-f]{6}$/i.test(hex)) return '#fff'; const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1C1C1E' : '#fff'; };
-    const MC = { 'T1': C.sky, 'T2': C.oliveChart, 'T2.1': T21C, 'T3': C.navy, 'T3.1': '#E8833A', 'T2.2': C.neutral, 'T2.3': /^#[0-9a-f]{6}$/i.test(C.oliveChart) ? mixHex(C.oliveChart, '#000000', 0.38) : '#45612F' };
+    const MC = { 'T1': C.sky, 'T2': C.oliveChart, 'T2.1': T21C, 'T3': C.navy, 'T3.1': '#E8833A', 'T2.2': C.neutral, 'T2.3': /^#[0-9a-f]{6}$/i.test(C.oliveChart) ? mixHex(C.oliveChart, '#000000', 0.38) : '#45612F', 'T2.3M5': /^#[0-9a-f]{6}$/i.test(C.oliveChart) ? mixHex(C.oliveChart, '#000000', 0.6) : '#2E4220' };
     const tot3 = (y) => ({ net: sum(mr, (r) => (y === Y1 ? r.a : r.b).net), units: sum(mr, (r) => (y === Y1 ? r.a : r.b).units), cust: sum(mr, (r) => (y === Y1 ? r.a : r.b).cust) });
     const T1x = tot3(Y1), T0x = tot3(Y0);
     const sh = (v, t) => (t ? v / t : null);
@@ -2328,7 +2426,7 @@
     const i1 = m1.map((m) => ms.indexOf(m)), i0 = m0.map((m) => ms.indexOf(m));
     const by = new Map();
     for (const r of S.cm) {
-      if (CONTRACT.includes(r.ty) || r.ty === 'T2.3') continue;
+      if (CONTRACT.includes(r.ty) || HT_TYS.includes(r.ty)) continue;
       const q = (ix) => ix.reduce((a, i) => a + (i >= 0 && typeof r.u[i] === 'number' ? r.u[i] : 0), 0);
       const q1 = q(i1), q0 = q(i0);
       let x = by.get(r.reg);
@@ -2337,7 +2435,7 @@
       if (q0 + q1 > x.bq) { x.bq = q0 + q1; x.br = r.br; }
     }
     // หอถัง อบต.: ก่อน มี.ค. 69 บิลรวมทะเบียนเดียว (หน่วยจากไฟล์ตรวจเทียบ) หลังจากนั้นแยกรายหอ — เทียบเป็น 1 รายรวมทุกหอ
-    const htU = (ms) => sum(S.sales.filter((r) => r.ty === 'T2.3' && ms.includes(r.m) && (r.src === 'W' || (r.src === 'L' && r.units))), (r) => r.units);
+    const htU = (ms) => sum(S.sales.filter((r) => HT_TYS.includes(r.ty) && okTy(r.ty) && ms.includes(r.m) && (r.src === 'W' || (r.src === 'L' && r.units))), (r) => r.units);
     const h1 = htU(m1), h0 = htU(m0);
     if (h1 || h0) by.set('HT', { reg: 'หอถัง อบต. (รวมทุกหอ)', name: 'อบต.ไม้ขาว (หอถังสูง)', ty: 'T2.3', br: 'ไม้ขาว', bq: 0, q0: h0, q1: h1 });
     const rows = [...by.values()].map((x) => ({ ...x, k: x.q0 === 0 && x.q1 === 0 ? null : x.q0 === 0 ? 'new' : x.q1 === 0 ? 'stop' : x.q1 >= x.q0 * 1.1 ? 'up' : x.q1 <= x.q0 * 0.9 ? 'down' : 'flat' })).filter((x) => x.k);
@@ -2433,7 +2531,7 @@
     const has = (m) => S.months.includes(m) && m <= lastM;
     const val = (m, tys) => { if (!has(m)) return null; const x = snapMonth(m, tys); return mt === 'u' ? Math.round(x.units / days(m)) : round2(x.net); };
     const htC = /^#[0-9a-f]{6}$/i.test(C.oliveChart) ? mixHex(C.oliveChart, '#000000', 0.38) : '#45612F';
-    const GR = [['T1', ['T1'], C.sky], ['T2 (รวม T2.1)', ['T2', 'T2.1'], C.oliveChart], ['อบต.ไม้ขาว (หอถังสูง)', ['T2.3'], htC], ['T3', ['T3'], C.navy], ['ลูกค้าสัญญา (ทอท. กปภ.)', ['T3.1', 'T2.2'], C.neutral]];
+    const GR = [['T1', ['T1'], C.sky], ['T2 (รวม T2.1)', ['T2', 'T2.1'], C.oliveChart], ['อบต.ไม้ขาว (หอถังสูง)', HT_TYS, htC], ['T3', ['T3'], C.navy], ['ลูกค้าสัญญา (ทอท. กปภ.)', ['T3.1', 'T2.2'], C.neutral]];
     const ALL = GR.flatMap((g) => g[1]);
     const y1 = (m) => `${Y1}-${m}`, y0 = (m) => `${Y0}-${m}`;
     const tot = (m) => { const v = GR.map((g) => val(m, g[1])); return v.some((x) => x == null) ? null : (mt === 'u' ? v.reduce((a, b) => a + b, 0) : round2(v.reduce((a, b) => a + b, 0))); };

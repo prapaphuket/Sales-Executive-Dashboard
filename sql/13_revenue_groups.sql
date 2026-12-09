@@ -1,4 +1,5 @@
 -- ผู้ใช้น้ำ id 1363: เฉพาะมิเตอร์หอถัง 42472469 = T2.3 (Fix Rate 5 บาท) · มิเตอร์อื่นของรายเดียวกัน (มิเตอร์เก่าสำนักงาน อบต. 3576561) = T2 (คุณวิชาญยืนยัน 29/11/69) · ใช้กฎหอถังเฉพาะบิลก่อน 31/03/69 (วันที่หอถังเริ่มมีทะเบียนของตัวเอง AR00C-03019…) — บิล BL2611200031 ของสำนักงานที่ใช้เลขมาตร 42472469 จึงนับเป็น T2
+-- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- สาขาของ BL งานขายที่ไม่ผูกสาขาใน WMS (คุณวิชาญยืนยัน 21/11/69): BL2611040002 = สาคู (1) · BL2605230004, BL2606100002 = ไม้ขาว (2)
 -- 13_revenue_groups : รายได้ตามกลุ่มลูกค้า รายเดือน แยกสาขา(ตำบล) x ประเภท x หมู่ — หน้าเว็บรวมตามช่วงเดือนที่เลือก เทียบช่วงเดียวกันปีก่อน
 -- ช่วงข้อมูล = 12 เดือนก่อน $1 ถึงสิ้นเดือนก่อนวันอ้างอิง $2 (ให้ทุกเดือนที่เลือกได้มีปีก่อนไว้เทียบ)
@@ -14,7 +15,7 @@ w as (select date_trunc('year', e1)::date s1, e1, (date_trunc('year', e1) - inte
 addr as (select distinct on (customer_water_id) customer_water_id cw, customer_address a from record_invoices
          where status <> 'cancelled' and customer_water_id is not null order by customer_water_id, issue_date desc, id desc),
 cw as (
-  select c.id, split_part(t.name, ' - ', 1) ty,
+  select c.id, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty,
          case when wt.sub_district in ('ไม้ขาว', 'ใม้ขาว', 'สาคู', 'สาคุ') and wt.moo ~ '^\s*\d{1,2}\s*$' then 'หมู่ ' || trim(wt.moo)::int
               when wt.registration_number = 'AR00C-02708' then 'หมู่ 3'   -- ภูเก็ตไพล (หมู่บ้านบูกิตตา): ไม้ขาว หมู่ 3 ตามหมุดพิกัด (ยืนยัน 11/11/69)
               when m.moo is not null and (m.tb is null or m.tb in ('ไม้ขาว', 'ใม้ขาว', 'สาคู', 'สาคุ')) then 'หมู่ ' || m.moo::int
