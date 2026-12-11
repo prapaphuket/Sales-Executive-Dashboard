@@ -1591,8 +1591,8 @@
       // วาดใหม่ทั้งหมดจาก ms.pts/ms.legs แล้วสรุปผล
       const mDraw = () => {
         ms.lay.clearLayers();
-        ms.legs.forEach((r) => { if (r.path) { L.polyline(r.path, { color: '#111827', weight: 10, opacity: 0.55, interactive: false }).addTo(ms.lay); L.polyline(r.path, { color: '#fde047', weight: 6, opacity: 0.95, interactive: false }).addTo(ms.lay); } else L.polyline(r.line, { color: '#f59e0b', weight: 3, dashArray: '6 6', interactive: false }).addTo(ms.lay); });
-        if (ms.pts.length > 1) L.polyline([[ms.pts[0].lat, ms.pts[0].lng], [ms.pts[ms.pts.length - 1].lat, ms.pts[ms.pts.length - 1].lng]], { color: '#ffffff', weight: 2, dashArray: '6 6', interactive: false }).addTo(ms.lay);
+        ms.legs.forEach((r) => { if (r.path) { L.polyline(r.path, { color: '#111827', weight: 10, opacity: 0.55, interactive: false, renderer: rend }).addTo(ms.lay); L.polyline(r.path, { color: '#fde047', weight: 6, opacity: 0.95, interactive: false, renderer: rend }).addTo(ms.lay); } else L.polyline(r.line, { color: '#f59e0b', weight: 3, dashArray: '6 6', interactive: false, renderer: rend }).addTo(ms.lay); });
+        if (ms.pts.length > 1) L.polyline([[ms.pts[0].lat, ms.pts[0].lng], [ms.pts[ms.pts.length - 1].lat, ms.pts[ms.pts.length - 1].lng]], { color: '#ffffff', weight: 2, dashArray: '6 6', interactive: false, renderer: rend }).addTo(ms.lay);
         ms.pts.forEach((p, i) => pin([p.lat, p.lng], LETTER(i)).addTo(ms.lay));
         if (ms.pts.length < 2) { mShow('<b>วัดระยะตามแนวท่อ</b><br>จุด A อยู่บนแนวท่อแล้ว · คลิกจุดปลาย (B)'); return; }
         const A = ms.pts[0], Z = ms.pts[ms.pts.length - 1], straight = net.dist(A.lat, A.lng, Z.lat, Z.lng);
@@ -1677,8 +1677,8 @@
         const labs = {}; pts.filter((p) => p.k === 'pipe').forEach((p) => { const h = lineIdx.nearLine(p.lat, p.lng, 15); if (h && inSet.has(h.li)) { const t = pipeLabel(p.label); labs[t] = (labs[t] || 0) + 1; } });
         const labTxt = Object.entries(labs).sort((a, b) => b[1] - a[1]).map(([t]) => t);
         inf.lay.clearLayers();
-        set.forEach((i) => { L.polyline(lines[i][2], { color: '#111827', weight: lines[i][1] + 9, opacity: 0.5, interactive: false }).addTo(inf.lay); L.polyline(lines[i][2], { color: '#fb923c', weight: lines[i][1] + 4, opacity: 0.95, interactive: false }).addTo(inf.lay); });
-        cust.forEach((c) => L.circleMarker([c.lat, c.lng], { radius: 8, color: '#fb923c', weight: 2.5, fill: false, interactive: false }).addTo(inf.lay));
+        set.forEach((i) => { L.polyline(lines[i][2], { color: '#111827', weight: lines[i][1] + 9, opacity: 0.5, interactive: false, renderer: rend }).addTo(inf.lay); L.polyline(lines[i][2], { color: '#fb923c', weight: lines[i][1] + 4, opacity: 0.95, interactive: false, renderer: rend }).addTo(inf.lay); });
+        cust.forEach((c) => L.circleMarker([c.lat, c.lng], { radius: 8, color: '#fb923c', weight: 2.5, fill: false, interactive: false, renderer: rend }).addTo(inf.lay));
         const byTy = {}; cust.forEach((c) => { const x = byTy[c.ty] || (byTy[c.ty] = { n: 0, u3: 0, net: 0 }); x.n++; x.u3 += c.u3 || 0; x.net += c.net || 0; });
         const tyRows = Object.entries(byTy).sort((a, b) => b[1].n - a[1].n);
         const tu3 = sum(cust, (c) => c.u3), tnet = sum(cust, (c) => c.net);
