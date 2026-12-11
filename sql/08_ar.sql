@@ -1,3 +1,4 @@
+-- สาขา (11/12/69): ใบแจ้งหนี้/ใบลดหนี้ใช้สาขาในทะเบียนผู้ใช้น้ำก่อน ถ้าไม่มีจึงใช้สาขาในเอกสาร (บิลเก่าของทะเบียนที่ย้ายสาขาใน WMS ยังเก็บสาขาเดิมไว้ เช่น 4 รายไม้ขาว หมู่ 6 ที่เคยลงสาขาสาคู)
 -- สาขาของ BL งานขายที่ไม่ผูกสาขาใน WMS (คุณวิชาญยืนยัน 21/11/69): BL2611040002 = สาคู (1) · BL2605230004, BL2606100002 = ไม้ขาว (2)
 -- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- 08_ar : ลูกหนี้คงค้าง ณ วันอ้างอิง (สถานะเอกสาร ณ เวลาที่สำรองข้อมูล) แยกช่วงอายุตามวันครบกำหนด x สาขา x กลุ่มลูกค้า
@@ -5,7 +6,7 @@
 -- ช่วง: 0 ยังไม่ครบกำหนด (due >= วันอ้างอิง) | 1 = 1-30 | 2 = 31-60 | 3 = 61-90 | 4 = มากกว่า 90 วัน | 9 = ไม่มีวันครบกำหนด
 with cw as (select c.id, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty from vw_dash_customer_waters c left join customer_water_types t on t.id = case when c.id = 1363 then 11 else c.type_id end),
 a as (
-  select i.branch_id, coalesce(cw.ty, '?') ty, 'water' kind,
+  select coalesce((select cwb.branch_id from customer_waters cwb where cwb.id = i.customer_water_id), i.branch_id) branch_id, coalesce(cw.ty, '?') ty, 'water' kind,
          case when i.due_date is null then 9 when i.due_date >= $2::date then 0 when $2::date - i.due_date <= 30 then 1 when $2::date - i.due_date <= 60 then 2 when $2::date - i.due_date <= 90 then 3 else 4 end bk,
          i.total amt, (i.issue_date < date '2026-03-01') legacy
   from record_invoices i left join cw on cw.id = i.customer_water_id where i.status = 'pending' and i.issue_date <= $2::date and not exists (select 1 from bill_invoice_fees zf join bill_fees zb on zb.id = zf.bill_fee_id where zf.invoice_number = i.invoice_number and zf.customer_water_id = i.customer_water_id and zf.status = 'active' and zb.status = 'active')

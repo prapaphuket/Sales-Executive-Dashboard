@@ -1,3 +1,4 @@
+-- สาขา (11/12/69): ใบแจ้งหนี้/ใบลดหนี้ใช้สาขาในทะเบียนผู้ใช้น้ำก่อน ถ้าไม่มีจึงใช้สาขาในเอกสาร (บิลเก่าของทะเบียนที่ย้ายสาขาใน WMS ยังเก็บสาขาเดิมไว้ เช่น 4 รายไม้ขาว หมู่ 6 ที่เคยลงสาขาสาคู)
 -- ผู้ใช้น้ำ id 1363: เฉพาะมิเตอร์หอถัง 42472469 = T2.3 (Fix Rate 5 บาท) · มิเตอร์อื่นของรายเดียวกัน (มิเตอร์เก่าสำนักงาน อบต. 3576561) = T2 (คุณวิชาญยืนยัน 29/11/69) · ใช้กฎหอถังเฉพาะบิลก่อน 31/03/69 (วันที่หอถังเริ่มมีทะเบียนของตัวเอง AR00C-03019…) — บิล BL2611200031 ของสำนักงานที่ใช้เลขมาตร 42472469 จึงนับเป็น T2
 -- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- สาขาของ BL งานขายที่ไม่ผูกสาขาใน WMS (คุณวิชาญยืนยัน 21/11/69): BL2611040002 = สาคู (1) · BL2605230004, BL2606100002 = ไม้ขาว (2)
@@ -33,7 +34,7 @@ inv as (select distinct on (i.invoice_number, i.customer_water_id, i.issue_date,
         from record_invoices i, w where i.status <> 'cancelled' and not exists (select 1 from vw_dash_credit_notes zr where zr.record_invoice_id = i.id and (coalesce(zr.status, '') <> 'cancelled' or zr.credit_note_number in ('CN2608210003', 'CN2608210004')) and zr.total >= i.total - 0.01) and (i.issue_date between w.a0 and w.e1)
         order by i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit, i.id),
 u as (
-  select i.issue_date d, i.branch_id, i.customer_water_id cwid, 'W' src, i.sum wat, i.sum_service svc,
+  select i.issue_date d, coalesce((select cwb.branch_id from customer_waters cwb where cwb.id = i.customer_water_id), i.branch_id) branch_id, i.customer_water_id cwid, 'W' src, i.sum wat, i.sum_service svc,
          case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0 else i.discount * (i.sum + i.sum_service) / i.total_before_discount end disc,
          i.water_unit units,
          case when i.discount_config ->> 'discount_type' = 'free_units' and coalesce(i.discount, 0) > 0 then least(i.water_unit, (i.discount_config ->> 'discount_value')::numeric) else 0 end free,
@@ -45,7 +46,7 @@ u as (
          case when f.customer_water_id in (select cw from big) and f.invoice_number not like 'BL%' then 0 else f.subtotal end::numeric, 0::numeric, null::numeric, 0::numeric, false
   from vw_dash_bill_invoice_fees f, w where f.status = 'active' and (f.bill_date between w.a0 and w.e1) and not exists (select 1 from record_invoices zd where zd.invoice_number = f.invoice_number and zd.customer_water_id = f.customer_water_id and zd.status <> 'cancelled')
   union all
-  select n.issue_date, n.branch_id, n.customer_water_id, 'C', -(n.total * (n.sum + n.sum_service) / nullif(n.sum + n.sum_service + n.vat, 0)), 0::numeric, 0::numeric, null::numeric, 0::numeric, (n.customer_water_id = 1363 and exists (select 1 from record_invoices ri where ri.id = n.record_invoice_id and (ltrim(coalesce(ri.meter_number, ri.customer_meter_number, ''), '0') <> '42472469' or ri.issue_date >= date '2026-03-31')))
+  select n.issue_date, coalesce((select cwb.branch_id from customer_waters cwb where cwb.id = n.customer_water_id), n.branch_id), n.customer_water_id, 'C', -(n.total * (n.sum + n.sum_service) / nullif(n.sum + n.sum_service + n.vat, 0)), 0::numeric, 0::numeric, null::numeric, 0::numeric, (n.customer_water_id = 1363 and exists (select 1 from record_invoices ri where ri.id = n.record_invoice_id and (ltrim(coalesce(ri.meter_number, ri.customer_meter_number, ''), '0') <> '42472469' or ri.issue_date >= date '2026-03-31')))
   from vw_dash_credit_notes n, w where (coalesce(n.status, '') <> 'cancelled' or n.credit_note_number in ('CN2608210003', 'CN2608210004')) and not exists (select 1 from record_invoices zi where zi.id = n.record_invoice_id and n.total >= zi.total - 0.01) and (n.issue_date between w.a0 and w.e1)),
 x as (
   select extract(year from u.d)::int y, to_char(u.d, 'MM') mm, coalesce(b.name, 'ไม่ระบุ') br,

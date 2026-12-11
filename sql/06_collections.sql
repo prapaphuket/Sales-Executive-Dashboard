@@ -1,3 +1,4 @@
+-- สาขา (11/12/69): ใบแจ้งหนี้/ใบลดหนี้ใช้สาขาในทะเบียนผู้ใช้น้ำก่อน ถ้าไม่มีจึงใช้สาขาในเอกสาร (บิลเก่าของทะเบียนที่ย้ายสาขาใน WMS ยังเก็บสาขาเดิมไว้ เช่น 4 รายไม้ขาว หมู่ 6 ที่เคยลงสาขาสาคู)
 -- สาขาของ BL งานขายที่ไม่ผูกสาขาใน WMS (คุณวิชาญยืนยัน 21/11/69): BL2611040002 = สาคู (1) · BL2605230004, BL2606100002 = ไม้ขาว (2)
 -- ใบเสร็จงานขายที่ไม่มีสาขา ใช้สาขาของใบแจ้งหนี้ที่ผูกอยู่
 -- 06_collections : ยอดรับชำระตามใบเสร็จ ตามวันที่รับชำระ (payment_date ถ้ามี ไม่มีใช้วันที่ใบเสร็จ) รายเดือน x สาขา x ประเภท x ช่องทาง
@@ -10,7 +11,7 @@ with big as (select unnest(array[4, 2438, 1363]) cw),
 r0 as (
   -- ช่องทาง (ยืนยัน 11/11/69): direct ที่ระบบบันทึกเอง (save_by = system, มีเลข transaction) = ลูกค้าสแกน QR บนใบแจ้งหนี้ จ่ายผ่านแอปธนาคาร → qr
   --   scan ที่พนักงานบันทึก (สัปดาห์แรกหลังขึ้นระบบ) = qr · direct ที่ save_by = e-payment → epay
-  select coalesce(rb.payment_date, rb.issue_date) d0, coalesce(i.branch_id, rb.branch_id) branch_id, 'water' kind,
+  select coalesce(rb.payment_date, rb.issue_date) d0, coalesce(coalesce((select cwb.branch_id from customer_waters cwb where cwb.id = i.customer_water_id), i.branch_id), rb.branch_id) branch_id, 'water' kind,
          case when rb.payment_type = 'scan' or (rb.payment_type = 'direct' and rb.save_by = 'system') then 'qr'
               when rb.payment_type = 'direct' and rb.save_by = 'e-payment' then 'epay' else rb.payment_type end ch, rb.total amt, coalesce(rb.withhold_tax_amount, 0) wht
   from record_bills rb left join record_invoices i on i.id = rb.record_invoice_id
