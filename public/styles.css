@@ -901,3 +901,7 @@ body.pm-noscroll { overflow: hidden; }
 .pm-map .leaflet-popup-content { font-family: Prompt, sans-serif; font-size: 13px; line-height: 1.5; }
 @media (max-width: 900px) { .pm-wrap { grid-template-columns: 1fr; } .pm-side { border-right: 0; border-bottom: 1px solid var(--line); max-height: none; } .pm-map-box { min-height: 70vh; } }
 @media print { .pm-tools { display: none; } }
+
+.pm-ico { background: none; border: 0; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.55)); }
+.pm-ico svg { display: block; }
+.pm-ico-l { display: inline-flex; flex: none; }

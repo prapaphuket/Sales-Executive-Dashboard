@@ -1,10 +1,10 @@
 -- 22_meter_map : ตำแหน่งมาตรน้ำของผู้ใช้น้ำที่เปิดใช้งาน (status = active) สำหรับหน้าแผนที่แนวท่อ (ขอ 11/12/69 ให้ CEO ดูได้โดยไม่ต้องเข้า WMS)
--- พิกัด = customer_waters.latitude/longitude (ทุกทะเบียนที่ออกบิลมีพิกัด) · ไม่ส่งชื่อ ที่อยู่ หรือเบอร์โทรของลูกค้า
+-- พิกัด = customer_waters.latitude/longitude (ทุกทะเบียนที่ออกบิลมีพิกัด) · ชื่อ = ชื่อในใบแจ้งหนี้ล่าสุด (ไม่มีบิลใช้ชื่อในทะเบียน) เหมือน 04_top_customers — ฝ่ายกลยุทธ์ขอ 11/12/69 · ไม่ส่งที่อยู่หรือเบอร์โทร
 -- หมู่: กฎเดียวกับ 02_moo_monthly · ยอดล่าสุด = ใบแจ้งหนี้ค่าน้ำใบล่าสุดถึงวันอ้างอิง (ไม่รวม VAT)
-with addr as (select distinct on (customer_water_id) customer_water_id cw, customer_address a from record_invoices
+with addr as (select distinct on (customer_water_id) customer_water_id cw, customer_address a, customer_name nm from record_invoices
          where status <> 'cancelled' and customer_water_id is not null order by customer_water_id, issue_date desc, id desc),
 cw as (
-  select c.id, c.registration_number reg, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty,
+  select c.id, c.registration_number reg, coalesce((select x.nm from addr x where x.cw = c.id), nullif(trim(wt.name), '')) nm, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty,
          (select b.name from branches b where b.id = wt.branch_id) br,
          round(wt.latitude::numeric, 6) lat, round(wt.longitude::numeric, 6) lng,
          case when wt.sub_district in ('ไม้ขาว', 'ใม้ขาว', 'สาคู', 'สาคุ') and wt.moo ~ '^\s*\d{1,2}\s*$' then 'หมู่ ' || trim(wt.moo)::int
@@ -26,7 +26,7 @@ last as (
          i.sum + i.sum_service - case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0 else i.discount * (i.sum + i.sum_service) / i.total_before_discount end net
   from record_invoices i where i.status <> 'cancelled' and i.issue_date <= $2::date and i.issue_date >= $2::date - 120
   order by i.customer_water_id, i.issue_date desc, i.id desc)
-select json_build_object('ds', 'meter_map', 'cols', json_build_array('reg','ty','br','moo','lat','lng','m','u','net'),
-  'rows', json_agg(json_build_array(cw.reg, cw.ty, cw.br, cw.moo, cw.lat, cw.lng, l.m, round(l.u, 0), round(l.net, 0)) order by cw.reg),
+select json_build_object('ds', 'meter_map', 'cols', json_build_array('reg','name','ty','br','moo','lat','lng','m','u','net'),
+  'rows', json_agg(json_build_array(cw.reg, cw.nm, cw.ty, cw.br, cw.moo, cw.lat, cw.lng, l.m, round(l.u, 0), round(l.net, 0)) order by cw.reg),
   'check', json_build_object('n', count(*), 'billed', count(l.cw)))
 from cw left join last l on l.cw = cw.id;

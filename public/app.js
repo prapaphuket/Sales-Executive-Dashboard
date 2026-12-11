@@ -1421,6 +1421,14 @@
   };
   const MTY = { T1: '#38bdf8', T2: '#facc15', 'T2.1': '#a3e635', 'T2.3': '#fb923c', 'T2.3M5': '#ef4444', T3: '#a78bfa', 'T3.1': '#f472b6', 'T2.2': '#94a3b8' };
   const pipeLabel = (s) => String(s).replace(/^pe\.?\s*/i, 'PE ').replace(/^pvc/i, 'PVC ').replace(/^s\s*/i, 'S ').replace(/(\d)\s*mm\.?$/i, '$1 มม.').replace(/(\d)\s*นิ้ว$/, '$1 นิ้ว').replace(/\s+/g, ' ').trim();
+  // อุปกรณ์ใช้รูปสามเหลี่ยม/สี่เหลี่ยม ไม่ให้สับสนกับมาตรน้ำ (จุดกลม) — ฝ่ายกลยุทธ์ขอ 11/12/69
+  const PK_SHAPE = { valve: 'tri', bv: 'tri', prv: 'tri' };
+  const pkSvg = (k, size) => {
+    const [, c] = PK[k], s = size, st = k === 'pipe' ? '#111827' : '#ffffff';
+    return PK_SHAPE[k] === 'tri'
+      ? `<svg width="${s}" height="${s}" viewBox="0 0 20 20" aria-hidden="true"><polygon points="10,2 19,18 1,18" fill="${c}" stroke="${st}" stroke-width="2" stroke-linejoin="round"/></svg>`
+      : `<svg width="${s}" height="${s}" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="2" fill="${c}" stroke="${st}" stroke-width="2"/></svg>`;
+  };
   let leafletP = null;
   function loadLeaflet() {
     if (window.L) return Promise.resolve();
@@ -1448,7 +1456,7 @@
         <aside class="pm-side">
           <h3>ระบบแนวท่อประปา</h3>
           <div class="pm-chips"><span>เส้นท่อ ${int(lines.length)}</span><span>จุดอุปกรณ์ ${int(pts.filter((p) => p.k !== 'pipe').length)}</span><span>มาตรน้ำ <b id="pm-nm">${int(meters.length)}</b></span></div>
-          <label class="pm-f">ค้นหาเลขทะเบียนผู้ใช้น้ำ<input type="search" id="pm-q" placeholder="เช่น AR00C-02552 แล้วกด Enter" autocomplete="off"></label>
+          <label class="pm-f">ค้นหาเลขทะเบียนหรือชื่อผู้ใช้น้ำ<input type="search" id="pm-q" placeholder="เช่น 02552 หรือชื่อ แล้วกด Enter" autocomplete="off"></label>
           <p class="pm-msg" id="pm-msg" role="status"></p>
           <label class="pm-f">ประเภทผู้ใช้น้ำ<select id="pm-ty"><option value="">ทั้งหมด</option>${tyList.map((t) => `<option value="${esc(t)}">${esc(TY_NAME[t] || t)}</option>`).join('')}</select></label>
           <div class="pm-row">
@@ -1458,7 +1466,7 @@
           <fieldset class="pm-layers"><legend>ชั้นข้อมูล</legend>
             <label><input type="checkbox" id="pm-l-lines"> เส้นท่อ</label>
             <label><input type="checkbox" id="pm-l-meters"> มาตรน้ำผู้ใช้น้ำ</label>
-            ${Object.entries(PK).filter(([k]) => cnt(k)).map(([k, [t, c]]) => `<label><input type="checkbox" data-pk="${k}"> <i class="pm-dot" style="background:${c}"></i>${esc(t)} <span class="muted">${int(cnt(k))}</span></label>`).join('')}
+            ${Object.entries(PK).filter(([k]) => cnt(k)).map(([k, [t]]) => `<label><input type="checkbox" data-pk="${k}"> <span class="pm-ico-l">${pkSvg(k, 13)}</span>${esc(t)} <span class="muted">${int(cnt(k))}</span></label>`).join('')}
           </fieldset>
           <div class="pm-legend"><b>สีมาตรน้ำตามประเภท</b>${tyList.map((t) => `<span><i class="pm-dot" style="background:${MTY[t] || '#cbd5e1'}"></i>${esc(TY_NAME[t] || t)}</span>`).join('')}
             <b>เส้นท่อ</b><span class="muted">สีตามไฟล์ Google Earth · คลิกเส้นเพื่อดูรายละเอียด</span></div>
@@ -1471,7 +1479,7 @@
           </div>
         </div>
       </div>
-      <p class="muted small" style="margin-top:8px">ที่มา: ${P && P.files ? 'ไฟล์ Google Earth ' + P.files.map((f) => esc(f.file)).join(', ') : 'ยังไม่มีไฟล์แนวท่อ'} · ตำแหน่งมาตรจากพิกัดในทะเบียน WMS (ผู้ใช้น้ำสถานะใช้งาน) · ไม่แสดงชื่อ ที่อยู่ หรือเบอร์โทรของลูกค้า</p>`;
+      <p class="muted small" style="margin-top:8px">ที่มา: ${P && P.files ? 'ไฟล์ Google Earth ' + P.files.map((f) => esc(f.file)).join(', ') : 'ยังไม่มีไฟล์แนวท่อ'} · ตำแหน่งมาตรจากพิกัดในทะเบียน WMS (ผู้ใช้น้ำสถานะใช้งาน) · ชื่อผู้ใช้น้ำตามใบแจ้งหนี้ล่าสุด · ไม่แสดงที่อยู่หรือเบอร์โทร</p>`;
     const box = $('pm-map');
     box.innerHTML = '<div class="state">กำลังโหลดแผนที่…</div>';
     loadLeaflet().then(() => {
@@ -1491,13 +1499,14 @@
       const gK = {};
       Object.keys(PK).forEach((k) => {
         const [t, c, r] = PK[k];
-        gK[k] = L.layerGroup(pts.filter((p) => p.k === k).map((p) => L.circleMarker([p.lat, p.lng], { radius: r, color: k === 'pipe' ? '#111' : '#fff', weight: 1.5, fillColor: c, fillOpacity: 0.95, renderer: rend })
+        const sz = Math.round(r * 2.6 + 4), icon = L.divIcon({ className: 'pm-ico', html: pkSvg(k, sz), iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] });
+        gK[k] = L.layerGroup(pts.filter((p) => p.k === k).map((p) => L.marker([p.lat, p.lng], { icon, keyboard: false, riseOnHover: true })
           .bindTooltip(esc(k === 'pipe' ? pipeLabel(p.label) : p.label), { direction: 'top', offset: [0, -4] })
           .bindPopup(`<b>${esc(t)}</b><br>${esc(k === 'pipe' ? pipeLabel(p.label) : p.label)}${p.area ? '<br>พื้นที่: ' + esc(p.area) : ''}`)));
       });
       const gM = L.layerGroup().addTo(map);
       const mk = new Map();
-      const meterPopup = (m) => `<b>${esc(m.reg)}</b><br>${esc(TY_NAME[m.ty] || m.ty)}<br>ต.${esc(m.br || '–')} · ${esc(mooTxt(m.br, m.moo))}` +
+      const meterPopup = (m) => `<b>${esc(m.reg)}</b>${m.name ? '<br>' + esc(m.name) : ''}<br>${esc(TY_NAME[m.ty] || m.ty)}<br>ต.${esc(m.br || '–')} · ${esc(mooTxt(m.br, m.moo))}` +
         (m.m ? `<br>บิลล่าสุด ${esc(mLabel(m.m))}: ${int(m.u)} ลบ.ม. · ${int(m.net)} บาท <span class="muted">(ไม่รวม VAT)</span>` : '<br><span class="muted">ไม่มีบิลใน 4 เดือนล่าสุด</span>');
       const fillMooSel = () => {
         const sel = $('pm-moo'), list = [...new Set(meters.filter((m) => !st.br || m.br === st.br).map((m) => m.br + '|' + m.moo))].sort((a, b) => a.localeCompare(b, 'th') || mooNum(a.split('|')[1]) - mooNum(b.split('|')[1]));
@@ -1508,7 +1517,7 @@
       const drawMeters = () => {
         gM.clearLayers(); mk.clear();
         const sel = meters.filter((m) => (!st.ty || m.ty === st.ty) && (!st.br || m.br === st.br) && (!st.moo || m.br + '|' + m.moo === st.moo));
-        sel.forEach((m) => { const c = L.circleMarker([m.lat, m.lng], { radius: 4.5, color: '#0b1220', weight: 1, fillColor: MTY[m.ty] || '#cbd5e1', fillOpacity: 0.95, renderer: rend }).bindPopup(() => meterPopup(m)).bindTooltip(esc(m.reg), { direction: 'top', offset: [0, -4] }); mk.set(m.reg.toUpperCase(), c); gM.addLayer(c); });
+        sel.forEach((m) => { const c = L.circleMarker([m.lat, m.lng], { radius: 4.5, color: '#0b1220', weight: 1, fillColor: MTY[m.ty] || '#cbd5e1', fillOpacity: 0.95, renderer: rend }).bindPopup(() => meterPopup(m)).bindTooltip(esc(m.reg) + (m.name ? ' · ' + esc(m.name) : ''), { direction: 'top', offset: [0, -4] }); mk.set(m.reg.toUpperCase(), c); gM.addLayer(c); });
         $('pm-nm').textContent = int(sel.length);
         return sel;
       };
@@ -1536,8 +1545,8 @@
         const q = e.target.value.trim().toUpperCase(), msg = $('pm-msg');
         if (!q) { msg.textContent = ''; return; }
         let hit = mk.get(q) || [...mk.entries()].find(([k]) => k.endsWith(q) || k.includes(q))?.[1];
-        if (!hit) { const m = meters.find((x) => x.reg.toUpperCase().includes(q)); if (m) { st.ty = ''; st.br = ''; st.moo = ''; $('pm-ty').value = ''; $('pm-br').value = ''; fillMooSel(); drawMeters(); hit = mk.get(m.reg.toUpperCase()); } }
-        if (!hit) { msg.textContent = 'ไม่พบเลขทะเบียนนี้ในผู้ใช้น้ำที่มีพิกัด'; return; }
+        if (!hit) { const m = meters.find((x) => x.reg.toUpperCase().includes(q) || (x.name || '').toUpperCase().includes(q)); if (m) { st.ty = ''; st.br = ''; st.moo = ''; $('pm-ty').value = ''; $('pm-br').value = ''; fillMooSel(); drawMeters(); hit = mk.get(m.reg.toUpperCase()); } }
+        if (!hit) { msg.textContent = 'ไม่พบเลขทะเบียนหรือชื่อนี้ในผู้ใช้น้ำที่มีพิกัด'; return; }
         msg.textContent = ''; if (!st.meters) { st.meters = 1; $('pm-l-meters').checked = true; sync(); }
         map.setView(hit.getLatLng(), 18); hit.openPopup();
       });
