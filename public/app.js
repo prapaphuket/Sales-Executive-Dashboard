@@ -1458,6 +1458,14 @@
           <div class="pm-chips"><span>เส้นท่อ ${int(lines.length)}</span><span>จุดอุปกรณ์ ${int(pts.filter((p) => p.k !== 'pipe').length)}</span><span>มาตรน้ำ <b id="pm-nm">${int(meters.length)}</b></span></div>
           <label class="pm-f">ค้นหาเลขทะเบียนหรือชื่อผู้ใช้น้ำ<input type="search" id="pm-q" placeholder="เช่น 02552 หรือชื่อ แล้วกด Enter" autocomplete="off"></label>
           <p class="pm-msg" id="pm-msg" role="status"></p>
+          <fieldset class="pm-route"><legend>วัดระยะตามแนวท่อ</legend>
+            <label class="pm-f">จาก<input type="search" id="pm-from" list="pm-dl" placeholder="ถังน้ำ อุปกรณ์ หรือเลขทะเบียน/ชื่อ" autocomplete="off"></label>
+            <label class="pm-f">ถึง<input type="search" id="pm-to" list="pm-dl" placeholder="ถังน้ำ อุปกรณ์ หรือเลขทะเบียน/ชื่อ" autocomplete="off"></label>
+            <div class="pm-route-act"><button type="button" class="btn" id="pm-go">คำนวณระยะ</button><button type="button" class="linkbtn" id="pm-swap">สลับจุด</button></div>
+            <p class="pm-hint">พิมพ์แล้วเลือกจากรายการ หรือกดปุ่ม "วัดระยะตามแนวท่อ" บนแผนที่แล้วคลิกจุดเอง (คลิกเพิ่มเพื่อบังคับเส้นทาง)</p>
+            <p class="pm-msg" id="pm-rmsg" role="status"></p>
+            <datalist id="pm-dl"></datalist>
+          </fieldset>
           <label class="pm-f">ประเภทผู้ใช้น้ำ<select id="pm-ty"><option value="">ทั้งหมด</option>${tyList.map((t) => `<option value="${esc(t)}">${esc(TY_NAME[t] || t)}</option>`).join('')}</select></label>
           <div class="pm-row">
             <label class="pm-f">ตำบล<select id="pm-br"><option value="">ทั้งหมด</option>${brList.map((b) => `<option>${esc(b)}</option>`).join('')}</select></label>
@@ -1475,8 +1483,10 @@
           <div class="pm-map" id="pm-map" role="region" aria-label="แผนที่แนวท่อและมาตรน้ำ"></div>
           <div class="pm-tools">
             <div class="seg2" role="group" aria-label="แผนที่ฐาน"><button type="button" data-pb="sat" aria-pressed="${st.base === 'sat'}">ดาวเทียม</button><button type="button" data-pb="osm" aria-pressed="${st.base === 'osm'}">แผนที่</button></div>
+            <button type="button" class="btn ghost pm-fs" id="pm-ms" aria-pressed="false" title="คลิกจุดเริ่มต้นและจุดปลายบนแผนที่">วัดระยะตามแนวท่อ</button>
             <button type="button" class="btn ghost pm-fs" id="pm-fs" aria-pressed="false">เต็มจอ</button>
           </div>
+          <div class="pm-meas" id="pm-meas" role="status" aria-live="polite" hidden></div>
         </div>
       </div>
       <p class="muted small" style="margin-top:8px">ที่มา: ${P && P.files ? 'ไฟล์ Google Earth ' + P.files.map((f) => esc(f.file)).join(', ') : 'ยังไม่มีไฟล์แนวท่อ'} · ตำแหน่งมาตรจากพิกัดในทะเบียน WMS (ผู้ใช้น้ำสถานะใช้งาน) · ชื่อผู้ใช้น้ำตามใบแจ้งหนี้ล่าสุด · ไม่แสดงที่อยู่หรือเบอร์โทร</p>`;
@@ -1494,17 +1504,17 @@
       };
       base[st.base].addTo(map);
       const rend = L.canvas({ padding: 0.3, tolerance: 6 });
-      const gLines = L.layerGroup(lines.map((l, i) => L.polyline(l[2], { color: l[0], weight: l[1] + 1, opacity: 0.95, renderer: rend })
+      const gLines = L.featureGroup(lines.map((l, i) => L.polyline(l[2], { color: l[0], weight: l[1] + 1, opacity: 0.95, renderer: rend })
         .bindPopup(() => `<b>เส้นท่อ</b><br>ความยาวประมาณ ${int(polyLen(l[2]))} ม.<br><span class="muted">เส้นที่ ${i + 1} · สี ${esc(l[0])}</span>`)));
       const gK = {};
       Object.keys(PK).forEach((k) => {
         const [t, c, r] = PK[k];
         const sz = Math.round(r * 2.6 + 4), icon = L.divIcon({ className: 'pm-ico', html: pkSvg(k, sz), iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] });
-        gK[k] = L.layerGroup(pts.filter((p) => p.k === k).map((p) => L.marker([p.lat, p.lng], { icon, keyboard: false, riseOnHover: true })
+        gK[k] = L.featureGroup(pts.filter((p) => p.k === k).map((p) => L.marker([p.lat, p.lng], { icon, keyboard: false, riseOnHover: true })
           .bindTooltip(esc(k === 'pipe' ? pipeLabel(p.label) : p.label), { direction: 'top', offset: [0, -4] })
           .bindPopup(`<b>${esc(t)}</b><br>${esc(k === 'pipe' ? pipeLabel(p.label) : p.label)}${p.area ? '<br>พื้นที่: ' + esc(p.area) : ''}`)));
       });
-      const gM = L.layerGroup().addTo(map);
+      const gM = L.featureGroup().addTo(map);
       const mk = new Map();
       const meterPopup = (m) => `<b>${esc(m.reg)}</b>${m.name ? '<br>' + esc(m.name) : ''}<br>${esc(TY_NAME[m.ty] || m.ty)}<br>ต.${esc(m.br || '–')} · ${esc(mooTxt(m.br, m.moo))}` +
         (m.m ? `<br>บิลล่าสุด ${esc(mLabel(m.m))}: ${int(m.u)} ลบ.ม. · ${int(m.net)} บาท <span class="muted">(ไม่รวม VAT)</span>` : '<br><span class="muted">ไม่มีบิลใน 4 เดือนล่าสุด</span>');
@@ -1556,10 +1566,161 @@
       }));
       $('pm-fs').addEventListener('click', (e) => { const on = $('pm-wrap').classList.toggle('pm-full'); e.currentTarget.setAttribute('aria-pressed', String(on)); e.currentTarget.textContent = on ? 'ออกจากเต็มจอ' : 'เต็มจอ'; document.body.classList.toggle('pm-noscroll', on); setTimeout(() => map.invalidateSize(), 60); });
       document.addEventListener('keydown', function esc_(e) { if (e.key === 'Escape' && $('pm-wrap') && $('pm-wrap').classList.contains('pm-full')) $('pm-fs').click(); if (!document.body.contains(box)) document.removeEventListener('keydown', esc_); });
+      // ----- วัดระยะตามแนวท่อ: สร้างกราฟจากเส้นท่อ แล้วหาเส้นทางสั้นที่สุด (Dijkstra) ระหว่างจุดที่คลิก -----
+      // เส้นใน Google Earth วาดเป็นช่วง ๆ: ต่อปลายเส้นที่ห่างกันไม่เกิน 4 ม. และต่อปลายเส้นที่แตะกลางเส้นอื่น (สามแยก) เข้าด้วยกัน
+      const net = buildPipeNet(lines);
+      const ms = { on: false, pts: [], legs: [], lay: L.layerGroup().addTo(map) };
+      const mBox = $('pm-meas'), mBtn = $('pm-ms');
+      const pin = (ll, t) => L.marker(ll, { icon: L.divIcon({ className: 'pm-pin', html: `<span>${t}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false, interactive: false });
+      const mReset = () => { ms.pts = []; ms.legs = []; ms.lay.clearLayers(); };
+      const mShow = (html) => { mBox.hidden = false; mBox.innerHTML = html + `<div class="pm-meas-act">${ms.pts.length > 1 ? '<button type="button" class="linkbtn" data-mx="undo">ย้อนจุดล่าสุด</button>' : ''}<button type="button" class="linkbtn" data-mx="again">วัดใหม่</button><button type="button" class="linkbtn" data-mx="close">ปิด</button></div>`; };
+      const mSet = (on) => {
+        ms.on = on; mBtn.setAttribute('aria-pressed', String(on)); box.classList.toggle('pm-measuring', on); mReset();
+        if (on) { map.closePopup(); mShow('<b>วัดระยะตามแนวท่อ</b><br>คลิกจุดเริ่มต้นบนหรือใกล้แนวท่อ (ไม่เกิน 60 ม.)'); } else mBox.hidden = true;
+      };
+      const LETTER = (i) => String.fromCharCode(65 + (i % 26));
+      // วาดใหม่ทั้งหมดจาก ms.pts/ms.legs แล้วสรุปผล
+      const mDraw = () => {
+        ms.lay.clearLayers();
+        ms.legs.forEach((r) => { if (r.path) { L.polyline(r.path, { color: '#111827', weight: 10, opacity: 0.55, interactive: false }).addTo(ms.lay); L.polyline(r.path, { color: '#fde047', weight: 6, opacity: 0.95, interactive: false }).addTo(ms.lay); } else L.polyline(r.line, { color: '#f59e0b', weight: 3, dashArray: '6 6', interactive: false }).addTo(ms.lay); });
+        if (ms.pts.length > 1) L.polyline([[ms.pts[0].lat, ms.pts[0].lng], [ms.pts[ms.pts.length - 1].lat, ms.pts[ms.pts.length - 1].lng]], { color: '#ffffff', weight: 2, dashArray: '6 6', interactive: false }).addTo(ms.lay);
+        ms.pts.forEach((p, i) => pin([p.lat, p.lng], LETTER(i)).addTo(ms.lay));
+        if (ms.pts.length < 2) { mShow('<b>วัดระยะตามแนวท่อ</b><br>จุด A อยู่บนแนวท่อแล้ว · คลิกจุดปลาย (B)'); return; }
+        const A = ms.pts[0], Z = ms.pts[ms.pts.length - 1], straight = net.dist(A.lat, A.lng, Z.lat, Z.lng);
+        const broken = ms.legs.filter((r) => !r.path), len = sum(ms.legs.filter((r) => r.path), (r) => r.len), gap = sum(ms.legs.filter((r) => r.path), (r) => r.gap);
+        const path = [].concat(...ms.legs.filter((r) => r.path).map((r) => r.path));
+        const near = [];
+        if (path.length) pts.filter((p) => p.k === 'pipe').forEach((p) => { const h = net.along(path, p.lat, p.lng); if (h && h.d <= 15) near.push({ t: pipeLabel(p.label), at: h.at }); });
+        near.sort((x, y) => x.at - y.at);
+        const seq = near.filter((x, i) => !i || x.t !== near[i - 1].t).map((x) => x.t);
+        const name = `${LETTER(0)} → ${LETTER(ms.pts.length - 1)}`;
+        mShow((broken.length ? `<b>ช่วง ${broken.map((r) => r.name).join(', ')} ไม่พบแนวท่อที่ต่อถึงกัน</b><br><span class="pm-warn">ในไฟล์ Google Earth เส้นท่อช่วงนี้ไม่ต่อกัน (อาจวาดเว้นช่วงไว้) ระยะด้านล่างจึงไม่รวมช่วงนี้</span><br>` : '') +
+          `<b>ระยะตามแนวท่อ ${name}: ${nf0.format(len)} ม.</b> <span class="muted">(${nf2.format(len / 1000)} กม.)</span>` +
+          (ms.legs.length > 1 ? `<br><span class="muted">${ms.legs.map((r) => `${r.name} ${r.path ? nf0.format(r.len) + ' ม.' : 'ไม่ต่อกัน'}`).join(' · ')}</span>` : '') +
+          `<br>ระยะเส้นตรง ${name} ${nf0.format(straight)} ม.${straight && !broken.length ? ` · แนวท่อยาวกว่า ${nf1.format(len / straight)} เท่า` : ''}` +
+          (gap ? `<br><span class="pm-warn">เส้นทางผ่านจุดที่เชื่อมปลายเส้นท่อซึ่งวาดห่างกันเล็กน้อย ${int(gap)} จุด</span>` : '') +
+          (seq.length ? `<br>ขนาดท่อตามป้ายใกล้เส้นทาง: ${seq.map(esc).join(' → ')}` : '<br><span class="muted">ไม่มีป้ายขนาดท่อใกล้เส้นทาง</span>') +
+          `<br><span class="muted small">โปรแกรมเลือกเส้นทางที่สั้นที่สุดตามแนวท่อในไฟล์ · ถ้าน้ำไหลอีกเส้นหนึ่ง ให้คลิกจุดผ่านเพิ่ม (C, D, …) ตามแนวที่ต้องการ</span>` +
+          `<br><span class="muted small">ไฟล์ Google Earth ไม่มีค่าระดับความสูง · การเลือกปั๊มต้องใช้ระดับความสูงต้นทาง–ปลายทาง (Static Head) จากการสำรวจเพิ่ม</span>`);
+      };
+      mBtn.addEventListener('click', () => mSet(!ms.on));
+      mBox.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-mx]'); if (!b) return;
+        if (b.dataset.mx === 'close') mSet(false);
+        else if (b.dataset.mx === 'undo') { ms.pts.pop(); ms.legs.pop(); mDraw(); }
+        else mSet(true);
+      });
+      const onPick = (ll) => {
+        const sn = net.snap(ll.lat, ll.lng, 60);
+        if (!sn) { mShow('<b>วัดระยะตามแนวท่อ</b><br><span class="pm-warn">ไม่พบแนวท่อในระยะ 60 ม. จากจุดที่คลิก</span> ลองคลิกให้ใกล้เส้นท่อมากขึ้น'); return; }
+        const prev = ms.pts[ms.pts.length - 1];
+        ms.pts.push(sn);
+        if (prev) {
+          const r = net.route(prev, sn), name = LETTER(ms.pts.length - 2) + '–' + LETTER(ms.pts.length - 1);
+          ms.legs.push(r ? { ...r, name } : { name, line: [[prev.lat, prev.lng], [sn.lat, sn.lng]] });
+        }
+        mDraw();
+      };
+      // เลือกจุดจากเมนูด้านซ้าย (เหมือนช่อง "จาก/ถึง" ของ Google Maps): อุปกรณ์จากไฟล์แนวท่อ + มาตรผู้ใช้น้ำ
+      const places = new Map(), seenLab = {};
+      pts.filter((p) => p.k !== 'pipe').sort((a, b) => (a.k === 'tank' ? 0 : 1) - (b.k === 'tank' ? 0 : 1) || String(a.label).localeCompare(String(b.label), 'th', { numeric: true })).forEach((p) => {
+        const base = `${PK[p.k][0].replace(/ \(.*\)$/, '')} ${p.label}${p.area ? ' · ' + p.area : ''}`;
+        seenLab[base] = (seenLab[base] || 0) + 1;
+        places.set(seenLab[base] > 1 ? `${base} #${seenLab[base]}` : base, [p.lat, p.lng]);
+      });
+      meters.forEach((m) => places.set(`${m.reg}${m.name ? ' · ' + m.name : ''}`, [m.lat, m.lng]));
+      $('pm-dl').innerHTML = [...places.keys()].map((k) => `<option value="${esc(k)}"></option>`).join('');
+      const findPlace = (q) => {
+        q = (q || '').trim(); if (!q) return null;
+        if (places.has(q)) return { k: q, ll: places.get(q) };
+        const u = q.toUpperCase(), hit = [...places.keys()].find((k) => k.toUpperCase().includes(u));
+        return hit ? { k: hit, ll: places.get(hit) } : null;
+      };
+      $('pm-swap').addEventListener('click', () => { const a = $('pm-from').value; $('pm-from').value = $('pm-to').value; $('pm-to').value = a; });
+      const goRoute = () => {
+        const A = findPlace($('pm-from').value), B = findPlace($('pm-to').value), m = $('pm-rmsg');
+        if (!A || !B) { m.textContent = !A ? 'ไม่พบจุดเริ่มต้น เลือกจากรายการที่ขึ้นมาตอนพิมพ์' : 'ไม่พบจุดปลายทาง เลือกจากรายการที่ขึ้นมาตอนพิมพ์'; return; }
+        m.textContent = ''; $('pm-from').value = A.k; $('pm-to').value = B.k;
+        if (!ms.on) mSet(true); else mReset();
+        onPick(L.latLng(A.ll[0], A.ll[1])); onPick(L.latLng(B.ll[0], B.ll[1]));
+        const all = ms.legs.flatMap((r) => r.path || r.line || []);
+        if (all.length) map.fitBounds(L.latLngBounds(all).pad(0.15), { maxZoom: 18 });
+      };
+      $('pm-go').addEventListener('click', goRoute);
+      ['pm-from', 'pm-to'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') goRoute(); }));
+      map.on('click', (e) => { if (ms.on) onPick(e.latlng); });
+      [gLines, gM, ...Object.values(gK)].forEach((g) => g.on('click', (e) => { if (ms.on) { L.DomEvent.stop(e); map.closePopup(); onPick(e.latlng); } }));
+      map.on('popupopen', () => { if (ms.on) map.closePopup(); });
       sync();
       const sel = drawMeters();
       fit(sel);   // เริ่มที่พื้นที่ให้บริการ (ตำแหน่งมาตร) · แนวท่อบางส่วนยาวออกนอกพื้นที่ (นาเตย) เลื่อนแผนที่ดูได้
     }).catch((e) => { box.innerHTML = `<div class="state err">${esc(e.message)}</div>`; });
+  }
+  // กราฟเครือข่ายท่อสำหรับวัดระยะ · พิกัดแปลงเป็นเมตรแบบระนาบท้องถิ่น (คลาดเคลื่อน < 0.5% ในระยะไม่กี่ กม.)
+  function buildPipeNet(lines) {
+    const LAT0 = 8.15, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110574;
+    const X = [], Y = [], adj = [], segs = [], ends = [];
+    const node = (la, ln) => { X.push(ln * KX); Y.push(la * KY); adj.push([]); return X.length - 1; };
+    const link = (a, b, w) => { if (a === b) return; adj[a].push([b, w]); adj[b].push([a, w]); };
+    const d2 = (a, b) => Math.hypot(X[a] - X[b], Y[a] - Y[b]);
+    lines.forEach((l) => {
+      let prev = -1;
+      l[2].forEach(([la, ln], i) => { const n = node(la, ln); if (prev >= 0) { link(prev, n, d2(prev, n)); segs.push([prev, n]); } if (i === 0 || i === l[2].length - 1) ends.push(n); prev = n; });
+    });
+    // ตารางค้นหาเชิงพื้นที่ (ช่องละ 25 ม.)
+    const C = 25, key = (x, y) => Math.floor(x / C) + ':' + Math.floor(y / C), grid = new Map();
+    segs.forEach((sg, i) => { const [a, b] = sg; const x0 = Math.min(X[a], X[b]), x1 = Math.max(X[a], X[b]), y0 = Math.min(Y[a], Y[b]), y1 = Math.max(Y[a], Y[b]);
+      for (let gx = Math.floor(x0 / C); gx <= Math.floor(x1 / C); gx++) for (let gy = Math.floor(y0 / C); gy <= Math.floor(y1 / C); gy++) { const k = gx + ':' + gy; (grid.get(k) || grid.set(k, []).get(k)).push(i); } });
+    const near = (x, y, r) => { const out = new Set(); for (let gx = Math.floor((x - r) / C); gx <= Math.floor((x + r) / C); gx++) for (let gy = Math.floor((y - r) / C); gy <= Math.floor((y + r) / C); gy++) (grid.get(gx + ':' + gy) || []).forEach((i) => out.add(i)); return [...out]; };
+    const proj = (x, y, a, b) => { const dx = X[b] - X[a], dy = Y[b] - Y[a], L2 = dx * dx + dy * dy; let t = L2 ? ((x - X[a]) * dx + (y - Y[a]) * dy) / L2 : 0; t = Math.max(0, Math.min(1, t)); const px = X[a] + t * dx, py = Y[a] + t * dy; return { t, px, py, d: Math.hypot(x - px, y - py) }; };
+    // ต่อปลายเส้นเข้ากับเส้นอื่นที่อยู่ใกล้ (ไม่เกิน 4 ม.) — ทั้งปลายชนปลาย และปลายแตะกลางเส้น
+    const TOL = 4; let joins = 0; const gapEdge = new Set();
+    ends.forEach((e) => near(X[e], Y[e], TOL).forEach((i) => {
+      const [a, b] = segs[i]; if (a === e || b === e) return;
+      const p = proj(X[e], Y[e], a, b); if (p.d > TOL) return;
+      const la = p.t * d2(a, b), lb = (1 - p.t) * d2(a, b);
+      link(e, a, p.d + la); link(e, b, p.d + lb); joins++; if (p.d > 0.5) { gapEdge.add(e + '-' + a); gapEdge.add(e + '-' + b); gapEdge.add(a + '-' + e); gapEdge.add(b + '-' + e); }
+    }));
+    const toLL = (x, y) => [y / KY, x / KX];
+    return {
+      dist: (la1, ln1, la2, ln2) => Math.hypot((ln1 - ln2) * KX, (la1 - la2) * KY),
+      // หาจุดบนเส้นท่อที่ใกล้จุดที่คลิกที่สุด
+      snap(la, ln, maxM) {
+        const x = ln * KX, y = la * KY; let best = null;
+        near(x, y, maxM).forEach((i) => { const [a, b] = segs[i], p = proj(x, y, a, b); if (p.d <= maxM && (!best || p.d < best.d)) best = { ...p, a, b }; });
+        if (!best) return null;
+        const [lat, lng] = toLL(best.px, best.py);
+        return { lat, lng, x: best.px, y: best.py, a: best.a, b: best.b, wa: Math.hypot(best.px - X[best.a], best.py - Y[best.a]), wb: Math.hypot(best.px - X[best.b], best.py - Y[best.b]) };
+      },
+      route(A, B) {
+        const n = X.length, S = n, T = n + 1, dist = new Float64Array(n + 2).fill(Infinity), prev = new Int32Array(n + 2).fill(-1);
+        const ex = (u) => { const r = u < n ? adj[u].slice() : u === S ? [[A.a, A.wa], [A.b, A.wb]] : []; if (u === A.a) r.push([S, A.wa]); if (u === A.b) r.push([S, A.wb]); if (u === B.a) r.push([T, B.wa]); if (u === B.b) r.push([T, B.wb]); return r; };
+        if (A.a === B.a && A.b === B.b || A.a === B.b && A.b === B.a) { const len = Math.hypot(A.x - B.x, A.y - B.y); return { len, path: [[A.lat, A.lng], [B.lat, B.lng]], gap: 0 }; }
+        const heap = [[0, S]]; dist[S] = 0;
+        const push = (it) => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+        const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+        while (heap.length) {
+          const [d, u] = pop(); if (d > dist[u]) continue; if (u === T) break;
+          for (const [v, w] of ex(u)) { if (d + w < dist[v]) { dist[v] = d + w; prev[v] = u; push([d + w, v]); } }
+        }
+        if (!isFinite(dist[T])) return null;
+        const ids = []; for (let u = prev[T]; u !== S && u >= 0; u = prev[u]) ids.push(u);
+        ids.reverse();
+        let gap = 0; for (let i = 1; i < ids.length; i++) if (gapEdge.has(ids[i - 1] + '-' + ids[i])) gap++;
+        return { len: dist[T], gap: Math.ceil(gap / 2), path: [[A.lat, A.lng], ...ids.map((i) => toLL(X[i], Y[i])), [B.lat, B.lng]] };
+      },
+      // ระยะจากจุดถึงเส้นทาง และตำแหน่งตามแนวเส้นทาง (ม. จาก A)
+      along(path, la, ln) {
+        const x = ln * KX, y = la * KY; let best = null, acc = 0;
+        for (let i = 1; i < path.length; i++) {
+          const ax = path[i - 1][1] * KX, ay = path[i - 1][0] * KY, bx = path[i][1] * KX, by = path[i][0] * KY, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, sl = Math.sqrt(L2);
+          let t = L2 ? ((x - ax) * dx + (y - ay) * dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+          const d = Math.hypot(x - ax - t * dx, y - ay - t * dy); if (!best || d < best.d) best = { d, at: acc + t * sl }; acc += sl;
+        }
+        return best;
+      },
+      joins: () => joins,
+    };
   }
   function polyLen(ll) { let s = 0; for (let i = 1; i < ll.length; i++) { const [a, b] = ll[i - 1], [c, d] = ll[i]; const x = (d - b) * Math.cos(((a + c) / 2) * Math.PI / 180), y = c - a; s += Math.sqrt(x * x + y * y) * 111320; } return s; }
 

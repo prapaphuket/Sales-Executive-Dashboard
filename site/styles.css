@@ -905,3 +905,18 @@ body.pm-noscroll { overflow: hidden; }
 .pm-ico { background: none; border: 0; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.55)); }
 .pm-ico svg { display: block; }
 .pm-ico-l { display: inline-flex; flex: none; }
+
+.pm-meas { position: absolute; left: 10px; bottom: 26px; z-index: 600; max-width: 380px; background: var(--card); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.55; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+.pm-meas b { font-size: 14.5px; }
+.pm-meas .pm-warn { color: #f59e0b; }
+.pm-meas-act { display: flex; gap: 14px; margin-top: 6px; }
+.pm-map.pm-measuring, .pm-map.pm-measuring .leaflet-interactive { cursor: crosshair !important; }
+.pm-pin { background: none; border: 0; }
+.pm-pin span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #111827; color: #fde047; font: 700 13px/1 Prompt, sans-serif; border: 2px solid #fde047; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.pm-tools .btn[aria-pressed="true"] { background: #fde047; color: #111827; border-color: #fde047; }
+
+.pm-route { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px 10px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.pm-route legend { font-weight: 600; padding: 0 4px; }
+.pm-route-act { display: flex; align-items: center; gap: 12px; }
+.pm-route-act .btn { min-height: 34px; padding: 6px 14px; }
+.pm-hint { margin: 0; font-size: 12px; color: var(--text-3, #64748b); line-height: 1.45; }
