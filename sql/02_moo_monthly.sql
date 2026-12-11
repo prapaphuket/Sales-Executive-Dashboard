@@ -1,6 +1,7 @@
 -- ผู้ใช้น้ำ id 1363: เฉพาะมิเตอร์หอถัง 42472469 = T2.3 (Fix Rate 5 บาท) · มิเตอร์อื่นของรายเดียวกัน (มิเตอร์เก่าสำนักงาน อบต. 3576561) = T2 (คุณวิชาญยืนยัน 29/11/69)
 -- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- 02_moo_monthly : ยอดขายค่าน้ำ (ใบแจ้งหนี้ค่าน้ำเท่านั้น) และหน่วยน้ำ รายเดือน x สาขา x ประเภท x หมู่
+-- wat/svc/disc/free (เพิ่ม 11/12/69): แยกค่าน้ำ ค่าบริการ ส่วนลด น้ำฟรี ให้หน้ารายได้และการใช้น้ำกรองทุกส่วนตามหมู่ได้ (net = wat + svc − disc)
 -- ใช้แทน 02_dma_monthly (การผูก DMA ในทะเบียนยังไม่ครบ จึงยังไม่ใช้ DMA ในรายงาน)
 -- หมู่: อ่านจากที่อยู่ในใบแจ้งหนี้ล่าสุดของผู้ใช้น้ำ (ข้อความ "หมู่ที่/หมู่/ม.") เหมือน 13_revenue_groups
 --       ใช้เฉพาะที่อยู่ในตำบลไม้ขาว/สาคู หรือไม่ระบุตำบล นอกนั้น = ไม่ระบุหมู่ · สาขา = สาขาของใบแจ้งหนี้
@@ -32,10 +33,13 @@ x as (
   select to_char(i.issue_date, 'YYYY-MM') m, coalesce(b.name, 'ไม่ระบุ') br, case when (i.customer_water_id = 1363 and (ltrim(coalesce(i.meter_number, i.customer_meter_number, ''), '0') <> '42472469' or i.issue_date >= date '2026-03-31')) then 'T2' else coalesce(cw.ty, '?') end ty, coalesce(cw.moo, 'ไม่ระบุหมู่') moo, count(*) docs,
          sum(i.sum + i.sum_service - case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0
                   else i.discount * (i.sum + i.sum_service) / i.total_before_discount end) net,
-         sum(i.water_unit) units, count(distinct i.customer_water_id) cust
+         sum(i.water_unit) units, count(distinct i.customer_water_id) cust,
+         sum(i.sum) wat, sum(i.sum_service) svc,
+         sum(case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0 else i.discount * (i.sum + i.sum_service) / i.total_before_discount end) disc,
+         sum(case when i.discount_config ->> 'discount_type' = 'free_units' and coalesce(i.discount, 0) > 0 then least(i.water_unit, (i.discount_config ->> 'discount_value')::numeric) else 0 end) free
   from inv i left join cw on cw.id = i.customer_water_id left join branches b on b.id = i.branch_id
   group by 1, 2, 3, 4)
-select json_build_object('ds', 'moo_monthly', 'cols', json_build_array('m','br','ty','moo','docs','net','units','cust'),
-  'rows', json_agg(json_build_array(m, br, ty, moo, docs, round(net, 2), round(units, 0), cust) order by m, br, ty, moo),
+select json_build_object('ds', 'moo_monthly', 'cols', json_build_array('m','br','ty','moo','docs','net','units','cust','wat','svc','disc','free'),
+  'rows', json_agg(json_build_array(m, br, ty, moo, docs, round(net, 2), round(units, 0), cust, round(wat, 2), round(svc, 2), round(disc, 2), round(free, 0)) order by m, br, ty, moo),
   'check', json_build_object('net', round(sum(net), 2), 'units', round(sum(units), 0)))
 from x;

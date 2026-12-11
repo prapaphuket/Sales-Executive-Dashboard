@@ -212,7 +212,7 @@
     ['ช่วงเดือน', 'รายได้ ปริมาณน้ำ ลูกค้าใช้งาน/ลูกค้าใหม่ ยอดรับชำระ อัตราเก็บเงินรายรุ่น ยอดตามหมู่ · รายได้ตามกลุ่มลูกค้าและการใช้น้ำเทียบปีก่อน (เทียบเดือนเดียวกันปีก่อน)', 'ลูกหนี้คงค้าง (ใช้วันอ้างอิง) · ลูกค้ารายใหญ่ (12 เดือนเต็มล่าสุด) · รายการลูกค้าลดลง (3 เดือนเต็มล่าสุด)'],
     ['สาขา (ตำบล)', 'ทุก KPI และกราฟ ยกเว้นที่ระบุ · สาขาและตำบลคือชุดเดียวกัน (ไม้ขาว, สาคู) · ตัวกรองหมู่จะแสดงเฉพาะหมู่ของตำบลที่เลือก', 'ข้อมูลเก่าที่สาขาปิดหรือไม่ระบุสาขา (ยอดเล็กน้อย) นับรวมเฉพาะใน “ทุกสาขา”'],
     ['ประเภทลูกค้า (เลือกได้หลายประเภท)', 'รายได้ ปริมาณน้ำ ลูกค้า ลูกหนี้ ลูกค้ารายใหญ่ ลูกค้าลดลง ยอดตามหมู่', 'ยอดรับชำระ · อัตราเก็บเงินรายรุ่น'],
-    ['หมู่', 'ตารางยอดค่าน้ำตามหมู่ (หน้ารายได้และการใช้น้ำ) · ตารางรายได้แยกหมู่ (หน้ารายได้)', 'KPI และกราฟอื่นทั้งหมด (ใบแจ้งหนี้งานขาย/ใบลดหนี้/ใบเสร็จไม่มีข้อมูลหมู่)'],
+    ['หมู่', 'หน้ารายได้และการใช้น้ำ: ทุกส่วนของหน้า (ตัวเลขด้านบน กราฟรายเดือน ประเภทลูกค้า ยอดตามหมู่ ลูกค้ารายใหญ่) นับเฉพาะใบแจ้งหนี้ค่าน้ำของหมู่ที่เลือก · ตารางรายได้แยกหมู่ (หน้ารายได้)', 'ใบแจ้งหนี้งานขาย ใบลดหนี้ ลูกค้ารายใหญ่ระบบเดิม และใบเสร็จ (ไม่มีข้อมูลหมู่) · หน้าอื่นทั้งหมด'],
     ['ประเภทรายได้', 'หน้ารายได้และการใช้น้ำ: สะพานตัวเลข กราฟรายได้รายเดือน และตารางรายได้ตามประเภทลูกค้า · ค่าน้ำ = ค่าน้ำหักส่วนลดและใบลดหนี้ · ค่าบริการรายเดือน = ค่าบริการในใบแจ้งหนี้ค่าน้ำ · งานขาย/บริการอื่น = ใบแจ้งหนี้งานขาย (ค่าติดตั้ง ซ่อม ย้ายมิเตอร์ ฯลฯ)', 'ปริมาณน้ำ · ยอดค่าน้ำตามหมู่ · ลูกค้ารายใหญ่ · หน้าอื่นทั้งหมด'],
     ['วันอ้างอิงลูกหนี้', 'ลูกหนี้คงค้าง อายุหนี้ ลูกหนี้รายใหญ่ อัตราเก็บเงินรายรุ่น (นับรับชำระถึงวันนี้)', 'รายได้และยอดรับชำระ (ใช้ช่วงเดือน)'],
   ];
@@ -311,6 +311,12 @@
       units: sum(W.concat(L), (r) => r.units), free: sum(W, (r) => r.free), docs: sum(rows, (r) => r.docs),
       billWaterInclVat: sum(W.concat(L), (r) => r.net + r.vat), legacyNoUnits: sum(L.filter((r) => r.units == null), (r) => r.net),
     };
+  }
+  // ยอดตามหมู่จาก moo_monthly (ใบแจ้งหนี้ค่าน้ำเท่านั้น) · รูปแบบเดียวกับ salesAgg · ไม่มีงานขาย/ใบลดหนี้/ลูกค้ารายใหญ่ระบบเดิม
+  function mooAgg(a, b) {
+    const rows = S.mooM.filter((r) => inR(r.m, a, b) && okBr(r.br) && okTy(r.ty) && okMoo(r.br, r.moo));
+    const water = sum(rows, (r) => r.wat), service = sum(rows, (r) => r.svc), disc = sum(rows, (r) => r.disc);
+    return { water, service, fee: 0, cn: 0, disc, gross: water + service, net: sum(rows, (r) => r.net), units: sum(rows, (r) => r.units), free: sum(rows, (r) => r.free), docs: sum(rows, (r) => r.docs), legacyNoUnits: 0 };
   }
   function collAgg(a, b) {
     const rows = S.coll.filter((r) => inR(r.m, a, b) && okBr(r.br));
@@ -1471,6 +1477,7 @@
             <label class="pm-f">ตำบล<select id="pm-br"><option value="">ทั้งหมด</option>${brList.map((b) => `<option>${esc(b)}</option>`).join('')}</select></label>
             <label class="pm-f">หมู่<select id="pm-moo"></select></label>
           </div>
+          <button type="button" class="btn ghost pm-byrun" id="pm-byrun">ผู้ใช้น้ำตามตัวกรอง แยกตามแนวท่อ</button>
           <fieldset class="pm-layers"><legend>ชั้นข้อมูล</legend>
             <label><input type="checkbox" id="pm-l-lines"> เส้นท่อ</label>
             <label><input type="checkbox" id="pm-l-meters"> มาตรน้ำผู้ใช้น้ำ</label>
@@ -1487,6 +1494,7 @@
             <button type="button" class="btn ghost pm-fs" id="pm-fs" aria-pressed="false">เต็มจอ</button>
           </div>
           <div class="pm-meas" id="pm-meas" role="status" aria-live="polite" hidden></div>
+          <div class="pm-info" id="pm-info" role="region" aria-label="ผู้ใช้น้ำตามแนวท่อที่เลือก" hidden></div>
         </div>
       </div>
       <p class="muted small" style="margin-top:8px">ที่มา: ${P && P.files ? 'ไฟล์ Google Earth ' + P.files.map((f) => esc(f.file)).join(', ') : 'ยังไม่มีไฟล์แนวท่อ'} · ตำแหน่งมาตรจากพิกัดในทะเบียน WMS (ผู้ใช้น้ำสถานะใช้งาน) · ชื่อผู้ใช้น้ำตามใบแจ้งหนี้ล่าสุด · ไม่แสดงที่อยู่หรือเบอร์โทร</p>`;
@@ -1504,8 +1512,7 @@
       };
       base[st.base].addTo(map);
       const rend = L.canvas({ padding: 0.3, tolerance: 6 });
-      const gLines = L.featureGroup(lines.map((l, i) => L.polyline(l[2], { color: l[0], weight: l[1] + 1, opacity: 0.95, renderer: rend })
-        .bindPopup(() => `<b>เส้นท่อ</b><br>ความยาวประมาณ ${int(polyLen(l[2]))} ม.<br><span class="muted">เส้นที่ ${i + 1} · สี ${esc(l[0])}</span>`)));
+      const gLines = L.featureGroup(lines.map((l, i) => { const pl = L.polyline(l[2], { color: l[0], weight: l[1] + 1, opacity: 0.95, renderer: rend }); pl._li = i; return pl; }));
       const gK = {};
       Object.keys(PK).forEach((k) => {
         const [t, c, r] = PK[k];
@@ -1516,7 +1523,8 @@
       });
       const gM = L.featureGroup().addTo(map);
       const mk = new Map();
-      const meterPopup = (m) => `<b>${esc(m.reg)}</b>${m.name ? '<br>' + esc(m.name) : ''}<br>${esc(TY_NAME[m.ty] || m.ty)}<br>ต.${esc(m.br || '–')} · ${esc(mooTxt(m.br, m.moo))}` +
+      const pipeOf = (m) => { const nl = nearOf.get(m); if (!nl) return '<br><span class="muted">ไม่มีเส้นท่อในระยะ 200 ม.</span>'; const r = lineIdx.run(nl.li); return `<br>ท่อใกล้สุด: <b>แนว ${r.id}</b>${runLab(r) ? ' (' + esc(runLab(r)) + ')' : ''} · ห่าง ${nf0.format(nl.d)} ม.`; };
+      const meterPopup = (m) => `<b>${esc(m.reg)}</b>${m.name ? '<br>' + esc(m.name) : ''}${pipeOf(m)}<br>${esc(TY_NAME[m.ty] || m.ty)}<br>ต.${esc(m.br || '–')} · ${esc(mooTxt(m.br, m.moo))}` +
         (m.m ? `<br>บิลล่าสุด ${esc(mLabel(m.m))}: ${int(m.u)} ลบ.ม. · ${int(m.net)} บาท <span class="muted">(ไม่รวม VAT)</span>` : '<br><span class="muted">ไม่มีบิลใน 4 เดือนล่าสุด</span>');
       const fillMooSel = () => {
         const sel = $('pm-moo'), list = [...new Set(meters.filter((m) => !st.br || m.br === st.br).map((m) => m.br + '|' + m.moo))].sort((a, b) => a.localeCompare(b, 'th') || mooNum(a.split('|')[1]) - mooNum(b.split('|')[1]));
@@ -1529,6 +1537,7 @@
         const sel = meters.filter((m) => (!st.ty || m.ty === st.ty) && (!st.br || m.br === st.br) && (!st.moo || m.br + '|' + m.moo === st.moo));
         sel.forEach((m) => { const c = L.circleMarker([m.lat, m.lng], { radius: 4.5, color: '#0b1220', weight: 1, fillColor: MTY[m.ty] || '#cbd5e1', fillOpacity: 0.95, renderer: rend }).bindPopup(() => meterPopup(m)).bindTooltip(esc(m.reg) + (m.name ? ' · ' + esc(m.name) : ''), { direction: 'top', offset: [0, -4] }); mk.set(m.reg.toUpperCase(), c); gM.addLayer(c); });
         $('pm-nm').textContent = int(sel.length);
+        if (inf.li != null) lineInfo();
         return sel;
       };
       const fit = (sel) => {
@@ -1611,6 +1620,7 @@
         else mSet(true);
       });
       const onPick = (ll) => {
+        if ($('pm-rmsg')) $('pm-rmsg').textContent = '';
         const sn = net.snap(ll.lat, ll.lng, 60);
         if (!sn) { mShow('<b>วัดระยะตามแนวท่อ</b><br><span class="pm-warn">ไม่พบแนวท่อในระยะ 60 ม. จากจุดที่คลิก</span> ลองคลิกให้ใกล้เส้นท่อมากขึ้น'); return; }
         const prev = ms.pts[ms.pts.length - 1];
@@ -1648,6 +1658,109 @@
       };
       $('pm-go').addEventListener('click', goRoute);
       ['pm-from', 'pm-to'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') goRoute(); }));
+      // ----- ผู้ใช้น้ำตามแนวท่อ (ผอ.กลยุทธ์ขอ 11/12/69: คลิกเส้นท่อแล้วเห็นจำนวน/รายชื่อ/ประเภท และ Export ไปคำนวณ capacity) -----
+      // "แนวท่อ" = เส้นที่คลิก + เส้นสีเดียวกันที่ต่อกัน (ปลายห่างไม่เกิน 4 ม.) · ผู้ใช้น้ำนับจากมาตรที่ "เส้นท่อที่ใกล้ที่สุด" อยู่ในแนวนั้น และห่างไม่เกินรัศมีที่เลือก
+      const lineIdx = buildLineIndex(lines, meters);
+      const nearOf = new Map(meters.map((m, j) => [m, lineIdx.near[j]]));
+      pts.filter((p) => p.k === 'pipe').forEach((p) => { const h = lineIdx.nearLine(p.lat, p.lng, 15); if (!h) return; const r = lineIdx.run(h.li); const t = pipeLabel(p.label); (r.labs || (r.labs = {}))[t] = (r.labs[t] || 0) + 1; });
+      const runLab = (r) => (r && r.labs ? Object.entries(r.labs).sort((a, b) => b[1] - a[1]).map(([t]) => t).join(', ') : '');
+      const inf = { li: null, mode: 'run', buf: 50, lay: L.layerGroup().addTo(map) };
+      const iBox = $('pm-info');
+      const lineInfo = () => {
+        if (inf.li == null) { iBox.hidden = true; inf.lay.clearLayers(); return; }
+        const set = inf.mode === 'run' ? lineIdx.runOf(inf.li) : [inf.li];
+        const inSet = new Set(set);
+        const len = sum(set, (i) => polyLen(lines[i][2]));
+        const cust = filtered().map((m) => ({ m, nl: nearOf.get(m) })).filter((x) => x.nl && inSet.has(x.nl.li) && x.nl.d <= inf.buf)
+          .map((x) => ({ ...x.m, d: x.nl.d })).sort((a, b) => a.ty.localeCompare(b.ty) || a.reg.localeCompare(b.reg));
+        // ป้ายขนาดท่อใกล้แนวนี้ (ไม่เกิน 15 ม.)
+        const labs = {}; pts.filter((p) => p.k === 'pipe').forEach((p) => { const h = lineIdx.nearLine(p.lat, p.lng, 15); if (h && inSet.has(h.li)) { const t = pipeLabel(p.label); labs[t] = (labs[t] || 0) + 1; } });
+        const labTxt = Object.entries(labs).sort((a, b) => b[1] - a[1]).map(([t]) => t);
+        inf.lay.clearLayers();
+        set.forEach((i) => { L.polyline(lines[i][2], { color: '#111827', weight: lines[i][1] + 9, opacity: 0.5, interactive: false }).addTo(inf.lay); L.polyline(lines[i][2], { color: '#fb923c', weight: lines[i][1] + 4, opacity: 0.95, interactive: false }).addTo(inf.lay); });
+        cust.forEach((c) => L.circleMarker([c.lat, c.lng], { radius: 8, color: '#fb923c', weight: 2.5, fill: false, interactive: false }).addTo(inf.lay));
+        const byTy = {}; cust.forEach((c) => { const x = byTy[c.ty] || (byTy[c.ty] = { n: 0, u3: 0, net: 0 }); x.n++; x.u3 += c.u3 || 0; x.net += c.net || 0; });
+        const tyRows = Object.entries(byTy).sort((a, b) => b[1].n - a[1].n);
+        const tu3 = sum(cust, (c) => c.u3), tnet = sum(cust, (c) => c.net);
+        inf.cust = cust; inf.len = len; inf.labs = labTxt; inf.set = set;
+        iBox.hidden = false;
+        iBox.innerHTML = `<div class="pm-info-h"><b>ผู้ใช้น้ำตามแนวท่อ</b><button type="button" class="linkbtn" data-ix="close" aria-label="ปิด">ปิด</button></div>
+          <div class="pm-info-s"><span><i class="pm-swatch" style="background:${esc(lines[inf.li][0])}"></i><b>แนว ${lineIdx.run(inf.li).id}</b> · ${inf.mode === 'run' ? `ทั้งแนวสีเดียวกัน ${int(set.length)} ช่วง` : 'เฉพาะช่วงที่คลิก'} · ยาว ${nf0.format(len)} ม.</span>
+            ${labTxt.length ? `<span>ป้ายขนาดท่อในแนว: ${labTxt.map(esc).join(', ')}</span>` : '<span class="muted">ไม่มีป้ายขนาดท่อในแนวนี้</span>'}</div>
+          <div class="pm-info-ctl">
+            <div class="seg2" role="group" aria-label="ขอบเขตแนวท่อ"><button type="button" data-im="run" aria-pressed="${inf.mode === 'run'}">ทั้งแนว</button><button type="button" data-im="seg" aria-pressed="${inf.mode === 'seg'}">ช่วงที่คลิก</button></div>
+            <label>รัศมีจากท่อ <select data-ib="1">${[25, 50, 100, 200].map((v) => `<option value="${v}"${v === inf.buf ? ' selected' : ''}>${v} ม.</option>`).join('')}</select></label>
+          </div>
+          <div class="pm-info-big"><b>${int(cust.length)}</b> ราย · ใช้น้ำเฉลี่ย <b>${nf0.format(tu3)}</b> ลบ.ม./เดือน · ค่าน้ำบิลล่าสุดรวม ${nf0.format(tnet)} บาท</div>
+          ${tyRows.length ? `<table class="t small"><thead><tr><th>ประเภท</th><th class="n">ราย</th><th class="n">ลบ.ม./เดือน*</th><th class="n">ค่าน้ำบิลล่าสุด</th></tr></thead><tbody>${tyRows.map(([t, x]) => `<tr><td><i class="pm-dot" style="background:${MTY[t] || '#cbd5e1'}"></i> ${esc(TY_NAME[t] || t)}</td><td class="n">${int(x.n)}</td><td class="n">${nf0.format(x.u3)}</td><td class="n">${nf0.format(x.net)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">ไม่มีผู้ใช้น้ำในรัศมีที่เลือก</p>'}
+          <div class="pm-info-act">${cust.length ? '<button type="button" class="btn" data-ix="list">ดูรายชื่อ</button><button type="button" class="btn ghost" data-ix="csv">Export CSV</button>' : ''}</div>
+          <p class="pm-hint">* เฉลี่ยจากบิลค่าน้ำล่าสุดไม่เกิน 3 ใบ (4 เดือนล่าสุด) · นับมาตรที่เส้นท่อใกล้ที่สุดอยู่ในแนวนี้ ไม่นับซ้ำกับท่อเส้นอื่น · นับเฉพาะผู้ใช้น้ำตามตัวกรองประเภท/ตำบล/หมู่ที่เลือกอยู่</p>`;
+      };
+      const custCols = [
+        { h: 'ทะเบียน', nw: 1, k: 'reg' }, { h: 'ชื่อ', cls: 'name', f: (r) => esc(r.name || '–'), v: (r) => r.name || '' }, { h: 'ประเภท', nw: 1, f: (r) => esc(TY_NAME[r.ty] || r.ty), v: (r) => r.ty },
+        { h: 'ตำบล', nw: 1, f: (r) => esc(r.br || '–'), v: (r) => r.br || '' }, { h: 'หมู่', nw: 1, f: (r) => esc(mooTxt(r.br, r.moo)), v: (r) => mooTxt(r.br, r.moo) },
+        { h: 'ห่างจากท่อ (ม.)', n: 1, f: (r) => nf0.format(r.d), v: (r) => Math.round(r.d) },
+        { h: 'บิลล่าสุด', nw: 1, f: (r) => (r.m ? esc(mLabel(r.m)) : '–'), v: (r) => r.m || '' },
+        { h: 'ลบ.ม. บิลล่าสุด', n: 1, f: (r) => int(r.u), v: (r) => (r.u == null ? '' : r.u) }, { h: 'ลบ.ม./เดือน (เฉลี่ย 3 บิล)', n: 1, f: (r) => (r.u3 == null ? '–' : nf1.format(r.u3)), v: (r) => (r.u3 == null ? '' : r.u3) },
+        { h: 'ค่าน้ำบิลล่าสุด (บาท ไม่รวม VAT)', n: 1, f: (r) => int(r.net), v: (r) => (r.net == null ? '' : r.net) },
+      ];
+      const exportCsv = () => {
+        const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        const rows = [
+          [q('ผู้ใช้น้ำตามแนวท่อ – HEA'), q('ข้อมูล ณ ' + (S.asof || ''))].join(','),
+          [q('แนวท่อ'), lineIdx.run(inf.li).id, q('ขอบเขต'), q(inf.mode === 'run' ? `ทั้งแนวสีเดียวกัน ${inf.set.length} ช่วง` : 'เฉพาะช่วงที่คลิก'), q('ความยาว (ม.)'), Math.round(inf.len), q('รัศมีจากท่อ (ม.)'), inf.buf].join(','),
+          [q('ป้ายขนาดท่อในแนว'), q(inf.labs.join(', ') || '-'), q('ศูนย์กลางแนวท่อ (lat,lng)'), q(lines[inf.li][2][Math.floor(lines[inf.li][2].length / 2)].join(','))].join(','),
+          [q('จำนวนผู้ใช้น้ำ'), inf.cust.length, q('ลบ.ม./เดือน รวม (เฉลี่ย 3 บิล)'), Math.round(sum(inf.cust, (c) => c.u3))].join(','),
+          '',
+          custCols.map((c) => q(c.h)).concat([q('lat'), q('lng')]).join(','),
+          ...inf.cust.map((r) => custCols.map((c) => q(c.v ? c.v(r) : r[c.k])).concat([r.lat, r.lng]).join(',')),
+        ];
+        const blob = new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `HEA_ผู้ใช้น้ำตามแนวท่อ_${inf.cust.length}ราย_${S.asof || ''}.csv`; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+      iBox.addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.ix === 'close') { inf.li = null; lineInfo(); }
+        else if (b.dataset.ix === 'list') drill(`ผู้ใช้น้ำตามแนวท่อ ${int(inf.cust.length)} ราย`, custCols, inf.cust, `แนวท่อยาว ${nf0.format(inf.len)} ม. · รัศมี ${inf.buf} ม. · ${inf.labs.length ? 'ป้ายขนาดท่อ: ' + inf.labs.map(esc).join(', ') : 'ไม่มีป้ายขนาดท่อ'}`);
+        else if (b.dataset.ix === 'csv') exportCsv();
+        else if (b.dataset.im) { inf.mode = b.dataset.im; lineInfo(); }
+      });
+      iBox.addEventListener('change', (e) => { if (e.target.dataset.ib) { inf.buf = +e.target.value; lineInfo(); } });
+      // สรุปผู้ใช้น้ำที่แสดงตามตัวกรอง (ประเภท/ตำบล/หมู่) ว่าอยู่ใกล้แนวท่อไหน เช่น หมู่ 4 บ้านในทอน 115 ราย
+      const filtered = () => meters.filter((m) => (!st.ty || m.ty === st.ty) && (!st.br || m.br === st.br) && (!st.moo || m.br + '|' + m.moo === st.moo));
+      const byRun = () => {
+        const sel = filtered(), g = new Map();
+        sel.forEach((m) => { const nl = nearOf.get(m), r = nl ? lineIdx.run(nl.li) : null, k = r ? r.id : 0; const x = g.get(k) || g.set(k, { r, n: 0, u3: 0, net: 0, ty: {}, ms: [] }).get(k); x.n++; x.u3 += m.u3 || 0; x.net += m.net || 0; x.ty[m.ty] = (x.ty[m.ty] || 0) + 1; x.ms.push({ ...m, d: nl ? nl.d : null, run: k }); });
+        return { sel, rows: [...g.values()].sort((a, b) => b.n - a.n) };
+      };
+      const scopeTxt = () => [st.ty && (TY_NAME[st.ty] || st.ty), st.br && 'ต.' + st.br, st.moo && mooTxt(...st.moo.split('|'))].filter(Boolean).join(' · ') || 'ผู้ใช้น้ำทั้งหมด';
+      const runCsv = (R) => {
+        const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        const head = ['แนวท่อ', 'ป้ายขนาดท่อในแนว', 'ความยาวแนวท่อ (ม.)', 'ห่างจากท่อ (ม.)', 'ทะเบียน', 'ชื่อ', 'ประเภท', 'ตำบล', 'หมู่', 'บิลล่าสุด', 'ลบ.ม. บิลล่าสุด', 'ลบ.ม./เดือน (เฉลี่ย 3 บิล)', 'ค่าน้ำบิลล่าสุด (บาท ไม่รวม VAT)', 'lat', 'lng'];
+        const out = [[q('ผู้ใช้น้ำแยกตามแนวท่อที่ใกล้ที่สุด – HEA'), q(scopeTxt()), q('ข้อมูล ณ ' + (S.asof || ''))].join(','), '', head.map(q).join(',')];
+        R.rows.forEach((x) => x.ms.forEach((m) => out.push([x.r ? x.r.id : q('ไม่มีท่อในระยะ 200 ม.'), q(runLab(x.r)), x.r ? Math.round(x.r.len) : '', m.d == null ? '' : Math.round(m.d), q(m.reg), q(m.name), q(TY_NAME[m.ty] || m.ty), q(m.br), q(mooTxt(m.br, m.moo)), q(m.m || ''), m.u ?? '', m.u3 ?? '', m.net ?? '', m.lat, m.lng].join(','))));
+        const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `HEA_ผู้ใช้น้ำตามแนวท่อ_${scopeTxt().replace(/[\s·/]+/g, '_')}_${S.asof || ''}.csv`; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+      $('pm-byrun').addEventListener('click', () => {
+        const R = byRun();
+        drill(`ผู้ใช้น้ำตามแนวท่อ · ${scopeTxt()} (${int(R.sel.length)} ราย)`, [
+          { h: 'แนวท่อ', nw: 1, f: (x) => (x.r ? `<i class="pm-swatch" style="background:${esc(x.r.color)}"></i> <b>แนว ${x.r.id}</b>` : '<span class="muted">ไม่มีท่อในระยะ 200 ม.</span>'), v: (x) => (x.r ? x.r.id : '') },
+          { h: 'ป้ายขนาดท่อ', f: (x) => esc(runLab(x.r) || '–'), v: (x) => runLab(x.r) },
+          { h: 'ยาว (ม.)', n: 1, f: (x) => (x.r ? nf0.format(x.r.len) : '–') },
+          { h: 'ผู้ใช้น้ำ', n: 1, f: (x) => `<b>${int(x.n)}</b>` },
+          { h: 'แยกประเภท', f: (x) => Object.entries(x.ty).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${esc(TY_NAME[t] || t)} ${int(n)}`).join(' · ') },
+          { h: 'ลบ.ม./เดือน*', n: 1, f: (x) => nf0.format(x.u3) },
+          { h: 'ค่าน้ำบิลล่าสุด', n: 1, f: (x) => nf0.format(x.net) },
+        ], R.rows, `จัดผู้ใช้น้ำแต่ละรายเข้ากับแนวท่อที่ใกล้ที่สุด · * เฉลี่ยจากบิลล่าสุดไม่เกิน 3 ใบ · คลิกแถวเพื่อดูแนวท่อบนแผนที่ <button type="button" class="btn ghost" id="pm-runcsv" style="margin-left:8px">Export รายชื่อ CSV</button>`);
+        $('pm-runcsv').addEventListener('click', () => runCsv(R));
+        $('drill-body').querySelectorAll('tbody tr').forEach((tr, i) => { const x = R.rows[i]; if (!x || !x.r) return; tr.classList.add('click'); tr.tabIndex = 0;
+          const go = () => { $('drill').close(); inf.li = x.r.lines[0]; inf.mode = 'run'; lineInfo(); map.fitBounds(L.latLngBounds(x.r.lines.flatMap((li) => lines[li][2]).concat(x.ms.map((m) => [m.lat, m.lng]))).pad(0.1)); };
+          tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); });
+      });
+      gLines.on('click', (e) => { if (ms.on) return; L.DomEvent.stop(e); inf.li = e.layer._li; lineInfo(); });
       map.on('click', (e) => { if (ms.on) onPick(e.latlng); });
       [gLines, gM, ...Object.values(gK)].forEach((g) => g.on('click', (e) => { if (ms.on) { L.DomEvent.stop(e); map.closePopup(); onPick(e.latlng); } }));
       map.on('popupopen', () => { if (ms.on) map.closePopup(); });
@@ -1655,6 +1768,30 @@
       const sel = drawMeters();
       fit(sel);   // เริ่มที่พื้นที่ให้บริการ (ตำแหน่งมาตร) · แนวท่อบางส่วนยาวออกนอกพื้นที่ (นาเตย) เลื่อนแผนที่ดูได้
     }).catch((e) => { box.innerHTML = `<div class="state err">${esc(e.message)}</div>`; });
+  }
+  // ดัชนีเส้นท่อ: มาตรแต่ละรายอยู่ใกล้เส้นไหนที่สุด และแนวท่อสีเดียวกันที่ต่อกัน
+  function buildLineIndex(lines, meters) {
+    const LAT0 = 8.15, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110574, C = 50, grid = new Map();
+    const segs = [];
+    lines.forEach((l, li) => { for (let i = 1; i < l[2].length; i++) { const a = l[2][i - 1], b = l[2][i]; segs.push([li, a[1] * KX, a[0] * KY, b[1] * KX, b[0] * KY]); } });
+    segs.forEach((sg, i) => { const [, ax, ay, bx, by] = sg; for (let gx = Math.floor(Math.min(ax, bx) / C); gx <= Math.floor(Math.max(ax, bx) / C); gx++) for (let gy = Math.floor(Math.min(ay, by) / C); gy <= Math.floor(Math.max(ay, by) / C); gy++) { const k = gx + ':' + gy; (grid.get(k) || grid.set(k, []).get(k)).push(i); } });
+    const pd = (x, y, sg) => { const [, ax, ay, bx, by] = sg, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy; let t = L2 ? ((x - ax) * dx + (y - ay) * dy) / L2 : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(x - ax - t * dx, y - ay - t * dy); };
+    const nearLine = (la, ln, maxM, filt) => {
+      const x = ln * KX, y = la * KY; let best = null; const r = Math.ceil(maxM / C);
+      for (let gx = Math.floor(x / C) - r; gx <= Math.floor(x / C) + r; gx++) for (let gy = Math.floor(y / C) - r; gy <= Math.floor(y / C) + r; gy++) (grid.get(gx + ':' + gy) || []).forEach((i) => { const sg = segs[i]; if (filt && !filt(sg[0])) return; const d = pd(x, y, sg); if (d <= maxM && (!best || d < best.d)) best = { li: sg[0], d }; });
+      return best;
+    };
+    const near = meters.map((m) => nearLine(m.lat, m.lng, 200));
+    // แนวสีเดียวกัน: union ปลายเส้นที่แตะเส้นสีเดียวกัน (≤ 4 ม.)
+    const par = lines.map((_, i) => i), find = (i) => (par[i] === i ? i : (par[i] = find(par[i])));
+    lines.forEach((l, li) => [l[2][0], l[2][l[2].length - 1]].forEach(([la, ln]) => { const h = nearLine(la, ln, 4, (o) => o !== li && lines[o][0] === l[0]); if (h) par[find(li)] = find(h.li); }));
+    // ตรวจปลายของเส้นอื่นที่แตะกลางเส้นนี้ด้วย (สามแยกสีเดียวกัน) — ครอบคลุมโดย union ข้างบนเพราะเช็กทุกปลายกับทุกเส้น
+    const groups = new Map(); lines.forEach((_, i) => { const r = find(i); (groups.get(r) || groups.set(r, []).get(r)).push(i); });
+    // เลขแนวท่อ: เรียงตามความยาวรวมมากไปน้อย (แนว 1 = ยาวที่สุด) · คงที่ตราบใดที่ไฟล์แนวท่อไม่เปลี่ยน
+    const glen = (g) => g.reduce((t, i) => t + polyLen(lines[i][2]), 0);
+    const runs = [...groups.values()].map((g) => ({ lines: g, len: glen(g), color: lines[g[0]][0] })).sort((a, b) => b.len - a.len);
+    const runIdOf = new Map(); runs.forEach((r, k) => { r.id = k + 1; r.lines.forEach((i) => runIdOf.set(i, r)); });
+    return { near, nearLine, runOf: (li) => groups.get(find(li)) || [li], run: (li) => runIdOf.get(li), runs };
   }
   // กราฟเครือข่ายท่อสำหรับวัดระยะ · พิกัดแปลงเป็นเมตรแบบระนาบท้องถิ่น (คลาดเคลื่อน < 0.5% ในระยะไม่กี่ กม.)
   function buildPipeNet(lines) {
@@ -1966,13 +2103,17 @@
   function pSales(el) {
     const { from, to } = S.f, rt = S.f.rt || '';
     const months = monthsBetween(from, to);
-    const cur = { ...salesAgg(from, to), ...rtSplit(salesRows(from, to), rt) };
+    // เลือกหมู่: ทุกส่วนในหน้านี้ใช้ยอดตามหมู่ (moo_monthly = ใบแจ้งหนี้ค่าน้ำเท่านั้น) — ฝ่ายกลยุทธ์ขอ 11/12/69
+    const MOO = !!S.f.moo, mooL = MOO ? `${S.f.moo.split('|')[0]} ${mooTxt(...S.f.moo.split('|'))}` : '';
+    const agg = (a, b) => (MOO ? mooAgg(a, b) : salesAgg(a, b));
     const rtSel = rtList(rt), rtL = rtLabel(rt), hasW = !rtSel.length || rtSel.includes('water');
-    const rtDocs = sum(salesRows(from, to).filter((r) => rtSrc(rt).includes(r.src)), (r) => r.docs);
-    setScope(`${mLabel(from)}${from !== to ? ' – ' + mLabel(to) : ''} · ไม่รวม VAT${rtSel.length ? ' · เฉพาะ' + rtL : ''}`);
+    const cur = MOO ? (() => { const A = mooAgg(from, to); const g = rtSel.length ? sum(rtSel, (k) => ({ water: A.water, svc: A.service, fee: 0 })[k]) : A.water + A.service; const d = hasW ? A.disc : 0; return { ...A, gross: g, disc: d, cn: 0, net: rtSel.length ? g - d : A.net }; })()
+      : { ...salesAgg(from, to), ...rtSplit(salesRows(from, to), rt) };
+    const rtDocs = MOO ? (rtSel.length && !rtSel.some((k) => k !== 'fee') ? 0 : cur.docs) : sum(salesRows(from, to).filter((r) => rtSrc(rt).includes(r.src)), (r) => r.docs);
+    setScope(`${mLabel(from)}${from !== to ? ' – ' + mLabel(to) : ''} · ไม่รวม VAT${MOO ? ' · ' + esc(mooL) + ' (ใบแจ้งหนี้ค่าน้ำเท่านั้น)' : ''}${rtSel.length ? ' · เฉพาะ' + rtL : ''}`);
     // สะพานตัวเลข: ก่อนส่วนลด − ส่วนลด − ใบลดหนี้ = สุทธิ (ใบลดหนี้เก็บเป็นค่าลบ จึงแสดงค่าสัมบูรณ์)
     const tile = (label, v, sub, cls = '', vcls = '') => `<div class="card kpi ${cls}"><div class="k-top"><span class="label">${label}</span></div><div class="value ${vcls}">${mb(v)}<span class="unit">ล้านบาท</span></div><div class="ksub">${sub}</div></div>`;
-    el.innerHTML = `
+    el.innerHTML = (MOO ? `<div class="banner-inline">กรองหมู่ <b>${esc(mooL)}</b>: ทุกตัวเลขในหน้านี้นับเฉพาะใบแจ้งหนี้ค่าน้ำของผู้ใช้น้ำในหมู่นี้ (ค่าน้ำ ค่าบริการรายเดือน ส่วนลด) · ใบแจ้งหนี้งานขาย ใบลดหนี้ และลูกค้ารายใหญ่ระบบเดิมไม่มีข้อมูลหมู่จึงไม่รวม · ลูกค้ารายใหญ่แสดงเฉพาะรายที่มาตรอยู่ในหมู่นี้</div>` : '') + `
       <section class="bridge" aria-label="จากรายได้ก่อนส่วนลดถึงรายได้สุทธิ">
         ${tile('รายได้ก่อนส่วนลด', cur.gross, rtSel.length ? rtL + ' (ไม่รวม VAT)' : 'ค่าน้ำ + ค่าบริการ + งานขาย (ไม่รวม VAT)')}
         <div class="op" aria-hidden="true">−</div>
@@ -1987,31 +2128,35 @@
         ${card('c-units', 'ปริมาณน้ำที่ออกใบแจ้งหนี้', 'พัน ลบ.ม. · ปริมาณขาย + ปริมาณน้ำฟรี · ลูกค้ารายใหญ่ระบบเดิม (ก่อน มี.ค. 69) ไม่มีข้อมูลหน่วย', APPLY_SALES, '<div class="chart" id="ch-units"></div>', { table: 1, min: 520, foot: [lossHit(months) && LOSS_TXT, ...(okTy('T2.3') ? tankNotes(months).map((n) => n.txt) : [])].filter(Boolean).map((t) => `<span class="warn-line">⚠ ${esc(t)}</span>`).join('') })}
       </div>
       <div class="row">
-        ${card('c-type', 'รายได้สุทธิตามประเภทลูกค้า', `ล้านบาท · ประเภทตามทะเบียนผู้ใช้น้ำปัจจุบัน${rtSel.length ? ' · เฉพาะ' + rtL : ''}`, 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า · ประเภทรายได้', '<div id="t-type"></div>', { csv: 1, min: 560 })}
+        ${card('c-type', 'รายได้สุทธิตามประเภทลูกค้า', `ล้านบาท · ประเภทตามทะเบียนผู้ใช้น้ำปัจจุบัน${S.f.moo ? ` · <b>เฉพาะ ${esc(S.f.moo.split('|')[0])} ${esc(mooTxt(...S.f.moo.split('|')))}</b> = ค่าน้ำ+ค่าบริการจากใบแจ้งหนี้ค่าน้ำเท่านั้น (ไม่รวมงานขาย ใบลดหนี้ และลูกค้ารายใหญ่ระบบเดิม)${rtSel.length ? ' · ตัวกรองประเภทรายได้ใช้กับหมู่ไม่ได้' : ''}` : rtSel.length ? ' · เฉพาะ' + rtL : ''}`, 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า · หมู่ · ประเภทรายได้', '<div id="t-type"></div>', { csv: 1, min: 560 })}
         ${card('c-moo2', 'ยอดค่าน้ำตามหมู่', 'ล้านบาท · เฉพาะใบแจ้งหนี้ค่าน้ำ (ไม่รวมงานขาย ใบลดหนี้ และลูกค้ารายใหญ่ระบบเดิม) · แต่ละตำบลแสดงเฉพาะหมู่ของตัวเอง', 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า · หมู่', '<div id="t-moo2"></div>', { csv: 1, min: 560, foot: 'หมู่ตามทะเบียนผู้ใช้น้ำ (ที่ตั้งมาตร) ถ้าทะเบียนไม่ระบุหรือตำบลไม่ตรงจึงใช้ที่อยู่ในใบแจ้งหนี้ แล้วจึงชื่อพื้นที่จดมาตร · “ไม่ระบุหมู่” = ทะเบียนและใบแจ้งหนี้ไม่มีเลขหมู่ในตำบลไม้ขาว/สาคู · ยังไม่ใช้ DMA เพราะการผูก DMA ในทะเบียนยังไม่ครบ' })}
       </div>
       <div class="row">
         ${card('c-top', 'ลูกค้า 15 รายแรกตามรายได้ 12 เดือนเต็มล่าสุด', `${dLabel(S.d.top_customers.window[0])} – ${dLabel(S.d.top_customers.window[1])} · ล้านบาท · <b>10 รายแรก = ${pct(S.d.top_customers.top10_net / S.d.top_customers.total_net)}</b> ของรายได้ค่าน้ำทุกสาขา (ไม่รวมงานขาย) · คลิกแถวเพื่อดูเอกสารต้นทาง`, 'สาขา (ตำบล) · ประเภทลูกค้า (ช่วงเดือนไม่มีผล)', '<div id="t-top"></div>', { csv: 1 })}
       </div>`;
     const comp = [
-      ['ค่าน้ำ', C.navy, (m) => salesAgg(m, m).water, 'water'],
-      ['ค่าบริการรายเดือน', C.sky, (m) => salesAgg(m, m).service, 'svc'],
-      ['งานขาย/บริการอื่น', C.oliveChart, (m) => salesAgg(m, m).fee, 'fee'],
-      ['ส่วนลด', C.disc, (m) => -salesAgg(m, m).disc, 'water'],
-      ['ใบลดหนี้', C.neutral, (m) => salesAgg(m, m).cn, 'water'],
+      ['ค่าน้ำ', C.navy, (m) => agg(m, m).water, 'water'],
+      ['ค่าบริการรายเดือน', C.sky, (m) => agg(m, m).service, 'svc'],
+      ['งานขาย/บริการอื่น', C.oliveChart, (m) => agg(m, m).fee, 'fee'],
+      ['ส่วนลด', C.disc, (m) => -agg(m, m).disc, 'water'],
+      ['ใบลดหนี้', C.neutral, (m) => agg(m, m).cn, 'water'],
     ].filter((x) => !rtSel.length || rtSel.includes(x[3])).map(([name, color, f]) => ({ name, type: 'bar', stack: 'c', barMaxWidth: 34, itemStyle: barStyle(color), data: months.map((m) => round2(f(m))) }));
     chart($('ch-comp'), { legend: { ...chartLegend(), type: 'scroll' }, xAxis: catAxis(months.map((m) => mLabel(m) + (m === LOSS_M || (tankMark(m) && okHT()) ? ' ⚠' : ''))), yAxis: valAxis(), series: comp, tooltip: { ...chartTT(), formatter: ttMoney() } });
     chartTable('c-comp', months.map(mLabel), comp.map((s) => ({ name: s.name, data: s.data })));
     const us = [
-      { name: 'ปริมาณขาย', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.navy), data: months.map((m) => { const a = salesAgg(m, m); return a.units - a.free; }) },
-      { name: 'ปริมาณน้ำฟรี', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.sky), data: months.map((m) => salesAgg(m, m).free) },
+      { name: 'ปริมาณขาย', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.navy), data: months.map((m) => { const a = agg(m, m); return a.units - a.free; }) },
+      { name: 'ปริมาณน้ำฟรี', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.sky), data: months.map((m) => agg(m, m).free) },
     ];
-    chart($('ch-units'), { xAxis: catAxis(months.map((m) => mLabel(m) + (salesAgg(m, m).legacyNoUnits ? '*' : '') + (m === LOSS_M || (tankMark(m) && okHT()) ? ' ⚠' : ''))), yAxis: valAxis((v) => nf0.format(v / 1000) + 'k'), series: us, tooltip: { ...chartTT(), formatter: ttMoney('u') } });
+    chart($('ch-units'), { xAxis: catAxis(months.map((m) => mLabel(m) + (agg(m, m).legacyNoUnits ? '*' : '') + (m === LOSS_M || (tankMark(m) && okHT()) ? ' ⚠' : ''))), yAxis: valAxis((v) => nf0.format(v / 1000) + 'k'), series: us, tooltip: { ...chartTT(), formatter: ttMoney('u') } });
     chartTable('c-units', months.map(mLabel), us.map((s) => ({ name: s.name, data: s.data })), 'u');
 
     // by type
     const types = S.types.filter(okTy);
-    const trows = types.map((t) => { const rows = S.sales.filter((r) => inR(r.m, from, to) && okBr(r.br) && r.ty === t); return { t, net: rtSplit(rows, rt).net, units: sum(rows.filter((r) => r.src === 'W'), (r) => r.units), docs: sum(rows, (r) => r.docs) }; }).filter((r) => r.docs).sort((a, b) => b.net - a.net);
+    // เลือกหมู่: ใช้ยอดค่าน้ำตามหมู่ (moo_monthly) แทน เพราะยอดขายรวม (sales_cube) ไม่มีข้อมูลหมู่ — ฝ่ายกลยุทธ์ขอ 11/12/69
+    const trows = (S.f.moo
+      ? types.map((t) => { const rows = S.mooM.filter((r) => inR(r.m, from, to) && okBr(r.br) && r.ty === t && okMoo(r.br, r.moo)); return { t, net: sum(rows, (r) => r.net), units: sum(rows, (r) => r.units), docs: sum(rows, (r) => r.docs) }; })
+      : types.map((t) => { const rows = S.sales.filter((r) => inR(r.m, from, to) && okBr(r.br) && r.ty === t); return { t, net: rtSplit(rows, rt).net, units: sum(rows.filter((r) => r.src === 'W'), (r) => r.units), docs: sum(rows, (r) => r.docs) }; }))
+      .filter((r) => r.docs).sort((a, b) => b.net - a.net);
     const tot = sum(trows, (r) => r.net);
     const tMax = Math.max(0, ...trows.map((r) => (tot ? r.net / tot : 0)));
     $('t-type').innerHTML = table([
@@ -2042,7 +2187,8 @@
     }).join('') + '</div>';
     if (!mrows.length) $('t-moo2').innerHTML = '<div class="state">ไม่มีข้อมูลตามตัวกรองที่เลือก (ข้อมูลหมู่มีเฉพาะตำบลไม้ขาวและสาคู)</div>';
 
-    const top = S.top.filter((r) => okBr(r.br) && okTy(r.ty));
+    const regMoo = MOO && S.d.meter_map ? new Map(rowsOf(S.d.meter_map).map((x) => [x.reg, x.br + '|' + x.moo])) : null;
+    const top = S.top.filter((r) => okBr(r.br) && okTy(r.ty) && (!MOO || (regMoo && regMoo.get(r.reg) === S.f.moo)));
     $('t-top').innerHTML = table([
       { h: '#', n: 1, f: (r) => `<span class="rank">${r.rk}</span>`, v: (r) => r.rk }, { h: 'ทะเบียน', nw: 1, cls: 'muted', k: 'reg' }, { h: 'ชื่อ', f: nameCell, cls: 'name' }, { h: 'สาขา', nw: 1, cls: 'muted', k: 'br' }, { h: 'ประเภท', nw: 1, f: (r) => esc(TY_NAME[r.ty] || r.ty) },
       { h: '12 เดือนล่าสุด', n: 1, f: (r) => `<b>${mb(r.net)}</b>`, v: (r) => round2(r.net) }, { h: '12 เดือนก่อนหน้า', n: 1, cls: 'muted', f: (r) => mb(r.prev), v: (r) => round2(r.prev) },

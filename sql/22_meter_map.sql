@@ -21,12 +21,14 @@ cw as (
   left join meter_reading_areas ar on ar.id = wt.meter_reading_area_id
   left join lateral (select substring(x.a from '(?:หมู่ที่|หมู่|ม\.)\s*(\d{1,2})') moo, substring(x.a from '(?:ตำบล|ต\.)\s*([ก-๙]+)') tb from addr x where x.cw = c.id) m on true
   where wt.status = 'active' and wt.latitude ~ '^\s*-?\d+(\.\d+)?\s*$' and wt.longitude ~ '^\s*-?\d+(\.\d+)?\s*$'),
-last as (
-  select distinct on (i.customer_water_id) i.customer_water_id cw, to_char(i.issue_date, 'YYYY-MM') m, i.water_unit u,
-         i.sum + i.sum_service - case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0 else i.discount * (i.sum + i.sum_service) / i.total_before_discount end net
-  from record_invoices i where i.status <> 'cancelled' and i.issue_date <= $2::date and i.issue_date >= $2::date - 120
-  order by i.customer_water_id, i.issue_date desc, i.id desc)
-select json_build_object('ds', 'meter_map', 'cols', json_build_array('reg','name','ty','br','moo','lat','lng','m','u','net'),
-  'rows', json_agg(json_build_array(cw.reg, cw.nm, cw.ty, cw.br, cw.moo, cw.lat, cw.lng, l.m, round(l.u, 0), round(l.net, 0)) order by cw.reg),
+last as (  -- บิลล่าสุด + ค่าเฉลี่ยหน่วยน้ำของบิลล่าสุดไม่เกิน 3 ใบในช่วง 120 วัน (ใช้ประเมินความต้องการน้ำตามแนวท่อ)
+  select cw, max(m) filter (where rn = 1) m, max(u) filter (where rn = 1) u, max(net) filter (where rn = 1) net, avg(u) u3
+  from (select i.customer_water_id cw, to_char(i.issue_date, 'YYYY-MM') m, i.water_unit u,
+               i.sum + i.sum_service - case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0 else i.discount * (i.sum + i.sum_service) / i.total_before_discount end net,
+               row_number() over (partition by i.customer_water_id order by i.issue_date desc, i.id desc) rn
+        from record_invoices i where i.status <> 'cancelled' and i.issue_date <= $2::date and i.issue_date >= $2::date - 120) z
+  where rn <= 3 group by cw)
+select json_build_object('ds', 'meter_map', 'cols', json_build_array('reg','name','ty','br','moo','lat','lng','m','u','net','u3'),
+  'rows', json_agg(json_build_array(cw.reg, cw.nm, cw.ty, cw.br, cw.moo, cw.lat, cw.lng, l.m, round(l.u, 0), round(l.net, 0), round(l.u3, 1)) order by cw.reg),
   'check', json_build_object('n', count(*), 'billed', count(l.cw)))
 from cw left join last l on l.cw = cw.id;
