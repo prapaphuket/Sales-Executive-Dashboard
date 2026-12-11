@@ -1,4 +1,4 @@
--- สาขา (11/12/69): ใบแจ้งหนี้/ใบลดหนี้ใช้สาขาในทะเบียนผู้ใช้น้ำก่อน ถ้าไม่มีจึงใช้สาขาในเอกสาร (บิลเก่าของทะเบียนที่ย้ายสาขาใน WMS ยังเก็บสาขาเดิมไว้ เช่น 4 รายไม้ขาว หมู่ 6 ที่เคยลงสาขาสาคู)
+-- สาขา (11/12/69): ใบแจ้งหนี้/ใบลดหนี้/ใบแจ้งหนี้งานขาย ใช้สาขาในทะเบียนผู้ใช้น้ำก่อน (เฉพาะไม้ขาว/สาคู) ถ้าไม่มีจึงใช้สาขาในเอกสาร (บิลเก่าของทะเบียนที่ย้ายสาขาใน WMS ยังเก็บสาขาเดิมไว้ เช่น 4 รายไม้ขาว หมู่ 6 ที่เคยลงสาขาสาคู)
 -- 03_customers : ลูกค้าที่มีบิลค่าน้ำในเดือน, ลูกค้าเริ่มมีบิลครั้งแรก (ลูกค้าใหม่ตามการเรียกเก็บ), สถานะทะเบียนปัจจุบัน
 -- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- ใบลดหนี้ ทอท. CN2608210003/CN2608210004 ถูกยกเลิกใน WMS 12/11/69 (รอบัญชียืนยัน) → ใช้สถานะก่อนยกเลิก (นับเป็นใบลดหนี้ที่ใช้งาน) ตามที่คุณวิชาญตัดสิน 21/11/69
@@ -8,7 +8,7 @@ with cw as (select c.id, c.branch_id, c.status, case when c.registration_number 
 firstbill as (select i.customer_water_id, min(i.issue_date) d1 from record_invoices i join customer_waters c on c.id = i.customer_water_id
   where i.status <> 'cancelled' group by 1 having max(i.water_unit) > 0 or max(c.status) = 'active'),
 act as (
-  select to_char(i.issue_date, 'YYYY-MM') m, coalesce((select cwb.branch_id from customer_waters cwb where cwb.id = i.customer_water_id), i.branch_id) branch_id, coalesce(cw.ty, '?') ty,
+  select to_char(i.issue_date, 'YYYY-MM') m, coalesce((select cwb.branch_id from customer_waters cwb join branches bb on bb.id = cwb.branch_id where cwb.id = i.customer_water_id and bb.name in ('ไม้ขาว', 'สาคู')), i.branch_id) branch_id, coalesce(cw.ty, '?') ty,
          count(distinct i.customer_water_id) active,
          count(distinct i.customer_water_id) filter (where to_char(fb.d1, 'YYYY-MM') = to_char(i.issue_date, 'YYYY-MM')) newc
   from record_invoices i left join cw on cw.id = i.customer_water_id left join firstbill fb on fb.customer_water_id = i.customer_water_id
@@ -25,12 +25,12 @@ ninv as (select distinct on (i.invoice_number, i.customer_water_id, i.issue_date
     and fb.d1 between $1::date and $2::date and i.issue_date between $1::date and $2::date
   order by i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit, i.id),
 nu as (
-  select to_char(fb.d1, 'YYYY-MM') fm, to_char(i.issue_date, 'YYYY-MM') m, coalesce((select cwb.branch_id from customer_waters cwb where cwb.id = i.customer_water_id), i.branch_id) branch_id, coalesce(cw.ty, '?') ty, i.customer_water_id cwid,
+  select to_char(fb.d1, 'YYYY-MM') fm, to_char(i.issue_date, 'YYYY-MM') m, coalesce((select cwb.branch_id from customer_waters cwb join branches bb on bb.id = cwb.branch_id where cwb.id = i.customer_water_id and bb.name in ('ไม้ขาว', 'สาคู')), i.branch_id) branch_id, coalesce(cw.ty, '?') ty, i.customer_water_id cwid,
          i.sum + i.sum_service - case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0 else i.discount * (i.sum + i.sum_service) / i.total_before_discount end net,
          i.water_unit units, 0::numeric fee, 'W' k
   from ninv i join firstbill fb on fb.customer_water_id = i.customer_water_id left join cw on cw.id = i.customer_water_id
   union all
-  select to_char(fb.d1, 'YYYY-MM'), to_char(f.bill_date, 'YYYY-MM'), f.branch_id, coalesce(cw.ty, '?'), f.customer_water_id, 0, 0, f.subtotal::numeric, 'F'
+  select to_char(fb.d1, 'YYYY-MM'), to_char(f.bill_date, 'YYYY-MM'), coalesce((select cwb.branch_id from customer_waters cwb join branches bb on bb.id = cwb.branch_id where cwb.id = f.customer_water_id and bb.name in ('ไม้ขาว', 'สาคู')), f.branch_id), coalesce(cw.ty, '?'), f.customer_water_id, 0, 0, f.subtotal::numeric, 'F'
   from vw_dash_bill_invoice_fees f join firstbill fb on fb.customer_water_id = f.customer_water_id left join cw on cw.id = f.customer_water_id
   where f.status = 'active' and fb.d1 between $1::date and $2::date and f.bill_date between $1::date and $2::date and not exists (select 1 from record_invoices zd where zd.invoice_number = f.invoice_number and zd.customer_water_id = f.customer_water_id and zd.status <> 'cancelled')),
 newrev as (select fm, m, branch_id, ty, count(distinct cwid) filter (where k = 'W') n, sum(net) net, sum(units) units, sum(fee) fee from nu group by 1, 2, 3, 4)

@@ -34,6 +34,11 @@ where c.id = x.customer_water_id
 update customer_waters set sub_district = 'ไม้ขาว'
 where registration_number = 'AR00C-02550' and sub_district = 'สาคู';
 
+-- SK67050018 (ปิดแล้ว · ใบแจ้งหนี้งานขาย ISK67050053 พ.ค. 67) พื้นที่จดมาตร "ไม้ขาว หมู่ 6" แต่ทะเบียนลงสาขาสาคู ตำบลปากหมาก
+-- → ทำให้ Dashboard มี "สาคู หมู่ 6" · แก้ทะเบียนเป็นสาขาไม้ขาว ตำบลไม้ขาว (ควรแก้ใน WMS Production ด้วย)
+update customer_waters set branch_id = (select id from branches where name = 'ไม้ขาว'), sub_district = 'ไม้ขาว'
+where registration_number = 'SK67050018' and branch_id = (select id from branches where name = 'สาคู');
+
 -- หลังแก้: ทุกบรรทัดควรเป็น 0
 select 'หลังแก้' step, t, count(*) n from (
   select 'record_invoices' t from record_invoices x join customer_waters c on c.id = x.customer_water_id

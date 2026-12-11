@@ -1,4 +1,4 @@
--- สาขา (11/12/69): ใบแจ้งหนี้/ใบลดหนี้ใช้สาขาในทะเบียนผู้ใช้น้ำก่อน ถ้าไม่มีจึงใช้สาขาในเอกสาร (บิลเก่าของทะเบียนที่ย้ายสาขาใน WMS ยังเก็บสาขาเดิมไว้ เช่น 4 รายไม้ขาว หมู่ 6 ที่เคยลงสาขาสาคู)
+-- สาขา (11/12/69): ใบแจ้งหนี้/ใบลดหนี้/ใบแจ้งหนี้งานขาย ใช้สาขาในทะเบียนผู้ใช้น้ำก่อน (เฉพาะไม้ขาว/สาคู) ถ้าไม่มีจึงใช้สาขาในเอกสาร (บิลเก่าของทะเบียนที่ย้ายสาขาใน WMS ยังเก็บสาขาเดิมไว้ เช่น 4 รายไม้ขาว หมู่ 6 ที่เคยลงสาขาสาคู)
 -- 14_usage_compare : การใช้น้ำ (ลบ.ม.) 4 เดือนเต็มล่าสุด เทียบช่วงเดียวกันปีก่อน รายผู้ใช้น้ำ (ลูกค้าทั่วไป ไม่รวม กปภ./ทอท./หอถัง อบต.)
 -- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- + ปริมาณน้ำรายเดือนของลูกค้าเดิม (มีบิลก่อนปีนี้) + ตรวจทะเบียนเทียบการออกบิล
@@ -28,7 +28,7 @@ monthly as (
          sum(i.water_unit) filter (where coalesce(g.ty, '?') not in ('T2.2', 'T3.1') and fb.fb < w.ys) q_exist,
          sum(i.water_unit) filter (where coalesce(g.ty, '?') <> 'T2.2') q_excl_pwa,
          sum(i.water_unit) q_all
-  from inv i cross join w left join cw g on g.id = i.customer_water_id left join first_bill fb on fb.cw = i.customer_water_id left join branches b on b.id = coalesce((select cwb.branch_id from customer_waters cwb where cwb.id = i.customer_water_id), i.branch_id)
+  from inv i cross join w left join cw g on g.id = i.customer_water_id left join first_bill fb on fb.cw = i.customer_water_id left join branches b on b.id = coalesce((select cwb.branch_id from customer_waters cwb join branches bb on bb.id = cwb.branch_id where cwb.id = i.customer_water_id and bb.name in ('ไม้ขาว', 'สาคู')), i.branch_id)
   group by 1, 2),
 audit as (
   select c.reg, c.branch_id, c.status, c.ty, c.personal_type, c.id, fb.lb,
