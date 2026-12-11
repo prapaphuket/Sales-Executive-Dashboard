@@ -938,3 +938,48 @@ body.pm-noscroll { overflow: hidden; }
 #drill .pm-swatch { vertical-align: middle; }
 
 .banner-inline { background: var(--subtle-bg); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 13.5px; line-height: 1.55; }
+
+/* ===== คำนวณแรงดันท่อ (hy-) ===== */
+.hy-top { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 16px; }
+.hy-inp { display: grid; gap: 12px; }
+.hy-inp fieldset { border: 0; margin: 0; padding: 0; }
+.hy-inp legend { font-weight: 600; color: var(--heading); margin-bottom: 6px; }
+.hy-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.hy-f { display: grid; gap: 4px; font-size: var(--fs-caption); color: var(--text-2); }
+.hy-f input, .hy-f select, .hy-seg input, .hy-seg select { font: inherit; font-size: 15px; color: var(--fg); background: var(--card); border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 9px; min-height: 40px; width: 100%; }
+.hy-f input[type=range] { padding: 0; border: 0; accent-color: var(--accent); }
+.hy-f input:focus-visible, .hy-f select:focus-visible, .hy-seg input:focus-visible, .hy-seg select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hy-tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--status-warn-bg); color: var(--status-warn); white-space: nowrap; }
+.hy-tag.src { background: var(--active-bg); color: var(--active-fg); }
+.hy-act { display: flex; gap: 8px; flex-wrap: wrap; }
+.hy-res { display: grid; gap: 12px; min-width: 0; }
+.hy-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.hy-k { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border-top: 4px solid var(--ch-ag2); padding: 12px 14px; }
+.hy-k .v { font-size: clamp(24px, 3vw, var(--fs-kpi)); font-weight: 600; line-height: 1.1; color: var(--heading); }
+.hy-k .v small { font-size: 14px; font-weight: 500; color: var(--text-2); }
+.hy-k .l { font-size: var(--fs-caption); color: var(--text-2); margin-top: 4px; }
+.hy-k.bad { border-color: var(--status-bad); } .hy-k.bad .v { color: var(--status-bad); }
+.hy-k.good { border-color: var(--status-good); }
+.hy-msg { background: var(--active-bg); color: var(--active-fg); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 14px; font-size: 15px; }
+.hy-msg.bad { background: var(--status-bad-bg); border-color: var(--status-bad); color: var(--fg); }
+.hy-figc h3 { margin: 0 0 8px; }
+.hy-fig { position: relative; min-height: 320px; }
+.hy-fig > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hy-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: var(--fs-caption); color: var(--text-2); margin-top: 6px; }
+.hy-legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
+.hy-legend i.dash { height: 0; border-top: 2px dashed; }
+.hy-seg { width: 100%; }
+.hy-seg td { vertical-align: middle; }
+.hy-seg td:first-child input { min-width: 150px; }
+.hy-seg input[type=number] { width: 96px; text-align: right; }
+.hy-seg input.sm { width: 72px; }
+.hy-seg select { min-width: 160px; }
+.hy-seg tr.hy-hot td { background: var(--status-warn-bg); }
+.hy-one { margin-top: 16px; }
+.hy-dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin: 12px 0 0; }
+.hy-dl dt { color: var(--text-2); } .hy-dl dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
+.hy-notes { margin-top: 16px; } .hy-notes summary { cursor: pointer; font-weight: 600; color: var(--heading); }
+.hy-notes li { margin: 4px 0; color: var(--text-2); font-size: 14px; }
+@media (max-width: 980px) { .hy-top { grid-template-columns: minmax(0, 1fr); } }
+@media print { .hy-act, #hy-add, .hy-seg [data-del] { display: none; } }
+.page .card .tbl-wrap:has(.hy-seg) { margin-bottom: 10px; }
