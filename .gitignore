@@ -22,3 +22,7 @@ data/*.csv
 data/*.xlsx
 # งบกำไรขาดทุนรายเดือนดิบจาก TRCLOUD (scripts/pl_build.py)
 data/pl_raw/
+# ไฟล์แนวท่อ Google Earth ต้นฉบับ (scripts/kmz_import.py → data/pipes.json ซึ่งเข้ารหัสในเว็บ) — ไม่ขึ้น repo
+data/kmz/
+data/*.kmz
+data/*.kml

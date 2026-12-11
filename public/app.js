@@ -180,6 +180,10 @@
   // สรุปเดือนที่ไม่มีรายได้ กปภ. ตามสาเหตุ เช่น "พ.ค. 69 หน้าแล้งไม่มีน้ำส่ง · ส.ค.–ต.ค. 69 สัญญาสิ้นสุดแล้ว"
   const pwaTxt = (ms) => { const g = {}; ms.slice().sort().forEach((m) => (g[pwaWhy(m)] = g[pwaWhy(m)] || []).push(m)); return Object.entries(g).map(([w, l]) => `${l.length > 2 ? mLabel(l[0]) + '–' + mLabel(l[l.length - 1]) : l.map(mLabel).join(', ')} ${w}`).join(' · '); };
   const MOO_BR = ['ไม้ขาว', 'สาคู'];
+  // ชื่อหมู่บ้าน (ฝ่ายกลยุทธ์ส่งให้ 10/12/69) · หมู่ที่ไม่มีในรายการแสดงเฉพาะเลขหมู่
+  const MOO_NAME = { 'สาคู|หมู่ 1': 'บ้านในยาง', 'สาคู|หมู่ 2': 'บ้านในยาง', 'สาคู|หมู่ 3': 'บ้านสาคู', 'สาคู|หมู่ 4': 'บ้านในทอน', 'สาคู|หมู่ 5': 'บ้านบางม่าเหลา',
+    'ไม้ขาว|หมู่ 1': 'บ้านหมากปรก', 'ไม้ขาว|หมู่ 2': 'บ้านคอเอน', 'ไม้ขาว|หมู่ 3': 'บ้านสวนมะพร้าว', 'ไม้ขาว|หมู่ 4': 'บ้านไม้ขาว', 'ไม้ขาว|หมู่ 5': 'บ้านท่าฉัตรไชย', 'ไม้ขาว|หมู่ 6': 'บ้านบ่อไทร', 'ไม้ขาว|หมู่ 7': 'บ้านหยิด' };
+  const mooTxt = (br, moo) => (MOO_NAME[br + '|' + moo] ? `${moo} ${MOO_NAME[br + '|' + moo]}` : moo);
   const mooNum = (m) => (/\d+/.test(m) ? +m.match(/\d+/)[0] : 99);
   const mooKey = (k) => { const [b, m] = k.split('|'); return MOO_BR.indexOf(b) * 100 + mooNum(m); };
   const okMoo = (br, moo) => !S.f.moo || br + '|' + moo === S.f.moo;
@@ -239,7 +243,7 @@
   // ตัวเลือกหมู่: เลือกตำบลแล้วแสดงเฉพาะหมู่ของตำบลนั้น · ไม่เลือกตำบล = แยกกลุ่มตามตำบล
   function fillMoo() {
     const el = $('f-moo'), br = $('f-br').value, cur = el.value;
-    const opt = (k) => `<option value="${esc(k)}">${esc(br ? k.split('|')[1] : k.replace('|', ' '))}</option>`;
+    const opt = (k) => { const [b, m] = k.split('|'), t = mooTxt(b, m); return `<option value="${esc(k)}" title="${esc(`${t} ต.${b}`)}">${esc(br ? t : b + ' ' + t)}</option>`; };
     const list = S.moos.filter((k) => !br || k.startsWith(br + '|'));
     el.innerHTML = '<option value="">ทุกหมู่</option>' + (br ? list.map(opt).join('') : MOO_BR.map((b) => `<optgroup label="ตำบล${esc(b)}">${list.filter((k) => k.startsWith(b + '|')).map(opt).join('')}</optgroup>`).join(''));
     el.value = list.includes(cur) ? cur : '';
@@ -1228,7 +1232,7 @@
     { k: 'fin', t: 'การเงิน', pages: [['finance', 'ผลประกอบการและบัญชี'], ['collections', 'การจัดเก็บและลูกหนี้']] },
     { k: 'proj', t: 'โครงการ', pages: [['projects', 'โครงการ (ClickUp)']] },
     { k: 'strat', t: 'กลยุทธ์', pages: [['growth', 'ภาพรวมการเติบโต'], ['usage', 'การใช้น้ำเทียบปีก่อน']] },
-    { k: 'ops', t: 'ปฏิบัติการ', pages: [['meter', 'จดมาตรและออกบิล'], ['maint', 'ซ่อมบำรุง']] },
+    { k: 'ops', t: 'ปฏิบัติการ', pages: [['meter', 'จดมาตรและออกบิล'], ['maint', 'ซ่อมบำรุง'], ['pipemap', 'แผนที่แนวท่อ']] },
     { k: 'data', t: 'สถานะข้อมูล', pages: [['datasrc', 'แหล่งข้อมูลและ KPI']] },
   ];
   const PAGE_GROUP = Object.fromEntries(GROUPS.flatMap((g) => g.pages.map(([p]) => [p, g])));
@@ -1320,7 +1324,7 @@
     };
     const byTy = grpBy('ty', (k) => TY_NAME[k] || k), byBr = grpBy('br', (k) => k);
     // หมู่: ใช้ moo_monthly (ใบแจ้งหนี้ค่าน้ำ)
-    const mm = {}; S.mooM.filter((r) => okBr(r.br) && okTy(r.ty)).forEach((r) => { const key = r.br + '|' + r.moo; const o = mm[key] || (mm[key] = { k: key, name: `${r.moo} · ${r.br}`, c: 0, p: 0 }); if (inR(r.m, from, to)) o.c += r.net; if (yo && inR(r.m, pf, pt)) o.p += r.net; });
+    const mm = {}; S.mooM.filter((r) => okBr(r.br) && okTy(r.ty)).forEach((r) => { const key = r.br + '|' + r.moo; const o = mm[key] || (mm[key] = { k: key, name: `${mooTxt(r.br, r.moo)} · ${r.br}`, c: 0, p: 0 }); if (inR(r.m, from, to)) o.c += r.net; if (yo && inR(r.m, pf, pt)) o.p += r.net; });
     const moo = Object.values(mm).filter((o) => o.c || o.p).sort((a, b) => Math.abs(b.c - b.p) - Math.abs(a.c - a.p)).slice(0, 12);
     // ARPA ตามประเภท
     const tys = [...new Set(S.cust.filter((r) => inR(r.m, from, to) && okBr(r.br) && okTy(r.ty)).map((r) => r.ty))];
@@ -1407,7 +1411,150 @@
 
   // ---------- pages ----------
   // ซ่อนหน้า ภาพรวมผู้บริหาร (pOverview) และ คุณภาพข้อมูล (pQuality) ตามที่ผู้ใช้ขอ — โค้ดยังอยู่ เปิดกลับได้โดยเพิ่มใน PAGES และเมนู
-  const PAGES = { snapshot: pSnapshot, revenue: pRevenue, sales: pSales, usage: pUsage, customers: pCustomers, collections: pCollections, meter: pMeter, finance: pFinance, projects: pProjects, maint: pMaint, salesov: pSalesOv, growth: pGrowth, datasrc: pDataSrc };
+  // ---------- แผนที่แนวท่อ (ขอ 11/12/69 ให้ CEO ดูได้โดยไม่ต้องเข้า WMS) ----------
+  // เส้นท่อ/อุปกรณ์จากไฟล์ Google Earth (scripts/kmz_import.py → pipes) · มาตรน้ำจากพิกัดในทะเบียน WMS (sql/22_meter_map)
+  // แผนที่ฐาน: Esri World Imagery (ดาวเทียม) / OpenStreetMap — ไม่ต้องใช้ API key · ไลบรารี Leaflet 1.9.4 (vendor/leaflet, BSD-2)
+  const PK = { // ประเภทจุดจากไฟล์แนวท่อ: [ชื่อ, สี, รัศมี]
+    tank: ['ถังเก็บน้ำ (Tank)', '#2563eb', 8], prv: ['วาล์วลดแรงดัน (PRV)', '#ef4444', 6], valve: ['ประตูน้ำ (V)', '#22d3ee', 4], bv: ['ประตูน้ำ (BV)', '#06b6d4', 5],
+    av: ['ประตูระบายอากาศ (AV)', '#a3e635', 5], bo: ['ประตูระบายตะกอน (BO)', '#f59e0b', 5], hydrant: ['หัวดับเพลิง', '#f43f5e', 5],
+    meter: ['จุด M (ตามไฟล์)', '#e879f9', 5], other: ['อื่น ๆ (P, BTP)', '#94a3b8', 5], pipe: ['ป้ายขนาดท่อ', '#ffffff', 3],
+  };
+  const MTY = { T1: '#38bdf8', T2: '#facc15', 'T2.1': '#a3e635', 'T2.3': '#fb923c', 'T2.3M5': '#ef4444', T3: '#a78bfa', 'T3.1': '#f472b6', 'T2.2': '#94a3b8' };
+  const pipeLabel = (s) => String(s).replace(/^pe\.?\s*/i, 'PE ').replace(/^pvc/i, 'PVC ').replace(/^s\s*/i, 'S ').replace(/(\d)\s*mm\.?$/i, '$1 มม.').replace(/(\d)\s*นิ้ว$/, '$1 นิ้ว').replace(/\s+/g, ' ').trim();
+  let leafletP = null;
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    if (leafletP) return leafletP;
+    leafletP = new Promise((ok, bad) => {
+      const v = (document.querySelector('script[src*="app.js"]')?.src.match(/\?v=[\w]+/) || [''])[0];
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'vendor/leaflet/leaflet.css' + v; document.head.appendChild(css);
+      const s = document.createElement('script'); s.src = 'vendor/leaflet/leaflet.js' + v; s.onload = () => ok(); s.onerror = () => { leafletP = null; bad(new Error('โหลดไลบรารีแผนที่ไม่สำเร็จ')); }; document.head.appendChild(s);
+    });
+    return leafletP;
+  }
+  function pPipeMap(el) {
+    if (S.lmap) { try { S.lmap.remove(); } catch (e) { /* ignore */ } S.lmap = null; }
+    const P = S.d.pipes, MM = S.d.meter_map, meters = MM ? rowsOf(MM) : [];
+    if (!P && !meters.length) { el.innerHTML = '<div class="card state">ยังไม่มีข้อมูลแผนที่ · วางไฟล์ KMZ ที่ data/kmz/ แล้วรัน py scripts/kmz_import.py และ node server/snapshot.js</div>'; return; }
+    const pts = P ? P.pts.map((r) => ({ k: r[0], label: r[1], lat: r[2], lng: r[3], area: r[4] })) : [];
+    const lines = P ? P.lines : [];
+    const tyList = [...new Set(meters.map((m) => m.ty))].sort();
+    const brList = MOO_BR.filter((b) => meters.some((m) => m.br === b));
+    const st = S.pm || (S.pm = { lines: 1, meters: 1, kinds: Object.fromEntries(Object.keys(PK).map((k) => [k, k !== 'pipe'])), ty: '', br: '', moo: '', base: 'sat' });
+    setScope(`เส้นท่อ ${int(lines.length)} เส้น · จุดอุปกรณ์ ${int(pts.filter((p) => p.k !== 'pipe').length)} · มาตรน้ำ ${int(meters.length)} ราย${P && P.files ? ' · ไฟล์ ' + P.files.map((f) => esc(f.file)).join(', ') : ''}`);
+    const cnt = (k) => pts.filter((p) => p.k === k).length;
+    el.innerHTML = `
+      <div class="pm-wrap card" id="pm-wrap">
+        <aside class="pm-side">
+          <h3>ระบบแนวท่อประปา</h3>
+          <div class="pm-chips"><span>เส้นท่อ ${int(lines.length)}</span><span>จุดอุปกรณ์ ${int(pts.filter((p) => p.k !== 'pipe').length)}</span><span>มาตรน้ำ <b id="pm-nm">${int(meters.length)}</b></span></div>
+          <label class="pm-f">ค้นหาเลขทะเบียนผู้ใช้น้ำ<input type="search" id="pm-q" placeholder="เช่น AR00C-02552 แล้วกด Enter" autocomplete="off"></label>
+          <p class="pm-msg" id="pm-msg" role="status"></p>
+          <label class="pm-f">ประเภทผู้ใช้น้ำ<select id="pm-ty"><option value="">ทั้งหมด</option>${tyList.map((t) => `<option value="${esc(t)}">${esc(TY_NAME[t] || t)}</option>`).join('')}</select></label>
+          <div class="pm-row">
+            <label class="pm-f">ตำบล<select id="pm-br"><option value="">ทั้งหมด</option>${brList.map((b) => `<option>${esc(b)}</option>`).join('')}</select></label>
+            <label class="pm-f">หมู่<select id="pm-moo"></select></label>
+          </div>
+          <fieldset class="pm-layers"><legend>ชั้นข้อมูล</legend>
+            <label><input type="checkbox" id="pm-l-lines"> เส้นท่อ</label>
+            <label><input type="checkbox" id="pm-l-meters"> มาตรน้ำผู้ใช้น้ำ</label>
+            ${Object.entries(PK).filter(([k]) => cnt(k)).map(([k, [t, c]]) => `<label><input type="checkbox" data-pk="${k}"> <i class="pm-dot" style="background:${c}"></i>${esc(t)} <span class="muted">${int(cnt(k))}</span></label>`).join('')}
+          </fieldset>
+          <div class="pm-legend"><b>สีมาตรน้ำตามประเภท</b>${tyList.map((t) => `<span><i class="pm-dot" style="background:${MTY[t] || '#cbd5e1'}"></i>${esc(TY_NAME[t] || t)}</span>`).join('')}
+            <b>เส้นท่อ</b><span class="muted">สีตามไฟล์ Google Earth · คลิกเส้นเพื่อดูรายละเอียด</span></div>
+        </aside>
+        <div class="pm-map-box">
+          <div class="pm-map" id="pm-map" role="region" aria-label="แผนที่แนวท่อและมาตรน้ำ"></div>
+          <div class="pm-tools">
+            <div class="seg2" role="group" aria-label="แผนที่ฐาน"><button type="button" data-pb="sat" aria-pressed="${st.base === 'sat'}">ดาวเทียม</button><button type="button" data-pb="osm" aria-pressed="${st.base === 'osm'}">แผนที่</button></div>
+            <button type="button" class="btn ghost pm-fs" id="pm-fs" aria-pressed="false">เต็มจอ</button>
+          </div>
+        </div>
+      </div>
+      <p class="muted small" style="margin-top:8px">ที่มา: ${P && P.files ? 'ไฟล์ Google Earth ' + P.files.map((f) => esc(f.file)).join(', ') : 'ยังไม่มีไฟล์แนวท่อ'} · ตำแหน่งมาตรจากพิกัดในทะเบียน WMS (ผู้ใช้น้ำสถานะใช้งาน) · ไม่แสดงชื่อ ที่อยู่ หรือเบอร์โทรของลูกค้า</p>`;
+    const box = $('pm-map');
+    box.innerHTML = '<div class="state">กำลังโหลดแผนที่…</div>';
+    loadLeaflet().then(() => {
+      if (!document.body.contains(box)) return;
+      box.innerHTML = '';
+      const L = window.L;
+      const map = L.map(box, { preferCanvas: true, zoomControl: true, attributionControl: true });
+      S.lmap = map;
+      const base = {
+        sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }),
+        osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '© OpenStreetMap contributors' }),
+      };
+      base[st.base].addTo(map);
+      const rend = L.canvas({ padding: 0.3, tolerance: 6 });
+      const gLines = L.layerGroup(lines.map((l, i) => L.polyline(l[2], { color: l[0], weight: l[1] + 1, opacity: 0.95, renderer: rend })
+        .bindPopup(() => `<b>เส้นท่อ</b><br>ความยาวประมาณ ${int(polyLen(l[2]))} ม.<br><span class="muted">เส้นที่ ${i + 1} · สี ${esc(l[0])}</span>`)));
+      const gK = {};
+      Object.keys(PK).forEach((k) => {
+        const [t, c, r] = PK[k];
+        gK[k] = L.layerGroup(pts.filter((p) => p.k === k).map((p) => L.circleMarker([p.lat, p.lng], { radius: r, color: k === 'pipe' ? '#111' : '#fff', weight: 1.5, fillColor: c, fillOpacity: 0.95, renderer: rend })
+          .bindTooltip(esc(k === 'pipe' ? pipeLabel(p.label) : p.label), { direction: 'top', offset: [0, -4] })
+          .bindPopup(`<b>${esc(t)}</b><br>${esc(k === 'pipe' ? pipeLabel(p.label) : p.label)}${p.area ? '<br>พื้นที่: ' + esc(p.area) : ''}`)));
+      });
+      const gM = L.layerGroup().addTo(map);
+      const mk = new Map();
+      const meterPopup = (m) => `<b>${esc(m.reg)}</b><br>${esc(TY_NAME[m.ty] || m.ty)}<br>ต.${esc(m.br || '–')} · ${esc(mooTxt(m.br, m.moo))}` +
+        (m.m ? `<br>บิลล่าสุด ${esc(mLabel(m.m))}: ${int(m.u)} ลบ.ม. · ${int(m.net)} บาท <span class="muted">(ไม่รวม VAT)</span>` : '<br><span class="muted">ไม่มีบิลใน 4 เดือนล่าสุด</span>');
+      const fillMooSel = () => {
+        const sel = $('pm-moo'), list = [...new Set(meters.filter((m) => !st.br || m.br === st.br).map((m) => m.br + '|' + m.moo))].sort((a, b) => a.localeCompare(b, 'th') || mooNum(a.split('|')[1]) - mooNum(b.split('|')[1]));
+        list.sort((a, b) => (a.split('|')[0] === b.split('|')[0] ? mooNum(a.split('|')[1]) - mooNum(b.split('|')[1]) : a.localeCompare(b, 'th')));
+        sel.innerHTML = '<option value="">ทั้งหมด</option>' + list.map((k) => { const [b, m] = k.split('|'); return `<option value="${esc(k)}">${esc((st.br ? '' : b + ' ') + mooTxt(b, m))}</option>`; }).join('');
+        if (!list.includes(st.moo)) st.moo = ''; sel.value = st.moo;
+      };
+      const drawMeters = () => {
+        gM.clearLayers(); mk.clear();
+        const sel = meters.filter((m) => (!st.ty || m.ty === st.ty) && (!st.br || m.br === st.br) && (!st.moo || m.br + '|' + m.moo === st.moo));
+        sel.forEach((m) => { const c = L.circleMarker([m.lat, m.lng], { radius: 4.5, color: '#0b1220', weight: 1, fillColor: MTY[m.ty] || '#cbd5e1', fillOpacity: 0.95, renderer: rend }).bindPopup(() => meterPopup(m)).bindTooltip(esc(m.reg), { direction: 'top', offset: [0, -4] }); mk.set(m.reg.toUpperCase(), c); gM.addLayer(c); });
+        $('pm-nm').textContent = int(sel.length);
+        return sel;
+      };
+      const fit = (sel) => {
+        const ll = sel.map((m) => [m.lat, m.lng]);
+        if (ll.length) map.fitBounds(L.latLngBounds(ll).pad(0.08), { maxZoom: 17 });
+        else if (P && P.bbox) map.fitBounds([[P.bbox[0], P.bbox[1]], [P.bbox[2], P.bbox[3]]]);
+      };
+      const sync = () => {
+        [[gLines, st.lines]].forEach(([g, on]) => (on ? g.addTo(map) : map.removeLayer(g)));
+        Object.keys(gK).forEach((k) => (st.kinds[k] ? gK[k].addTo(map) : map.removeLayer(gK[k])));
+        st.meters ? gM.addTo(map) : map.removeLayer(gM);
+      };
+      // ควบคุม
+      $('pm-ty').value = st.ty; $('pm-br').value = st.br; fillMooSel();
+      $('pm-l-lines').checked = !!st.lines; $('pm-l-meters').checked = !!st.meters;
+      el.querySelectorAll('[data-pk]').forEach((c) => { c.checked = !!st.kinds[c.dataset.pk]; c.addEventListener('change', () => { st.kinds[c.dataset.pk] = c.checked; sync(); }); });
+      $('pm-l-lines').addEventListener('change', (e) => { st.lines = e.target.checked; sync(); });
+      $('pm-l-meters').addEventListener('change', (e) => { st.meters = e.target.checked; sync(); });
+      $('pm-ty').addEventListener('change', (e) => { st.ty = e.target.value; fit(drawMeters()); });
+      $('pm-br').addEventListener('change', (e) => { st.br = e.target.value; fillMooSel(); fit(drawMeters()); });
+      $('pm-moo').addEventListener('change', (e) => { st.moo = e.target.value; fit(drawMeters()); });
+      $('pm-q').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const q = e.target.value.trim().toUpperCase(), msg = $('pm-msg');
+        if (!q) { msg.textContent = ''; return; }
+        let hit = mk.get(q) || [...mk.entries()].find(([k]) => k.endsWith(q) || k.includes(q))?.[1];
+        if (!hit) { const m = meters.find((x) => x.reg.toUpperCase().includes(q)); if (m) { st.ty = ''; st.br = ''; st.moo = ''; $('pm-ty').value = ''; $('pm-br').value = ''; fillMooSel(); drawMeters(); hit = mk.get(m.reg.toUpperCase()); } }
+        if (!hit) { msg.textContent = 'ไม่พบเลขทะเบียนนี้ในผู้ใช้น้ำที่มีพิกัด'; return; }
+        msg.textContent = ''; if (!st.meters) { st.meters = 1; $('pm-l-meters').checked = true; sync(); }
+        map.setView(hit.getLatLng(), 18); hit.openPopup();
+      });
+      el.querySelectorAll('[data-pb]').forEach((b) => b.addEventListener('click', () => {
+        if (st.base === b.dataset.pb) return; map.removeLayer(base[st.base]); st.base = b.dataset.pb; base[st.base].addTo(map);
+        el.querySelectorAll('[data-pb]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.pb === st.base)));
+      }));
+      $('pm-fs').addEventListener('click', (e) => { const on = $('pm-wrap').classList.toggle('pm-full'); e.currentTarget.setAttribute('aria-pressed', String(on)); e.currentTarget.textContent = on ? 'ออกจากเต็มจอ' : 'เต็มจอ'; document.body.classList.toggle('pm-noscroll', on); setTimeout(() => map.invalidateSize(), 60); });
+      document.addEventListener('keydown', function esc_(e) { if (e.key === 'Escape' && $('pm-wrap') && $('pm-wrap').classList.contains('pm-full')) $('pm-fs').click(); if (!document.body.contains(box)) document.removeEventListener('keydown', esc_); });
+      sync();
+      const sel = drawMeters();
+      fit(sel);   // เริ่มที่พื้นที่ให้บริการ (ตำแหน่งมาตร) · แนวท่อบางส่วนยาวออกนอกพื้นที่ (นาเตย) เลื่อนแผนที่ดูได้
+    }).catch((e) => { box.innerHTML = `<div class="state err">${esc(e.message)}</div>`; });
+  }
+  function polyLen(ll) { let s = 0; for (let i = 1; i < ll.length; i++) { const [a, b] = ll[i - 1], [c, d] = ll[i]; const x = (d - b) * Math.cos(((a + c) / 2) * Math.PI / 180), y = c - a; s += Math.sqrt(x * x + y * y) * 111320; } return s; }
+
+  const PAGES = { pipemap: pPipeMap, snapshot: pSnapshot, revenue: pRevenue, sales: pSales, usage: pUsage, customers: pCustomers, collections: pCollections, meter: pMeter, finance: pFinance, projects: pProjects, maint: pMaint, salesov: pSalesOv, growth: pGrowth, datasrc: pDataSrc };
   // หัวหน้าแต่ละหน้า: ชื่อ + ตัวกรองที่มีผลกับหน้านั้นเท่านั้น
   const PAGE_META = {
     snapshot: { t: 'Executive Snapshot', f: ['to', 'br', 'ty'], toL: 'เดือนรายงาน', sub: 'สรุปรายได้ ลูกค้า ลูกหนี้ และข้อเสนอแนะสำหรับผู้บริหาร · Insight ที่ควรติดตามอยู่ท้ายหน้า' },
@@ -1417,6 +1564,7 @@
     sales: { t: 'รายได้และการใช้น้ำ', f: ['from', 'to', 'br', 'ty', 'moo', 'rt'], sub: 'รายได้ ปริมาณน้ำ และราคาเฉลี่ยรายเดือนจาก WMS' },
     customers: { t: 'ลูกค้า', f: ['from', 'to', 'br', 'ty'], sub: 'ลูกค้าที่ออกบิล ลูกค้าใหม่ คำร้องติดตั้ง และการคงอยู่ของลูกค้า' },
     collections: { t: 'การจัดเก็บและลูกหนี้', f: ['from', 'to', 'br', 'ty', 'asof'], sub: 'รับชำระตามใบเสร็จ WMS และอายุลูกหนี้ ณ วันอ้างอิง' },
+    pipemap: { t: 'แผนที่แนวท่อ', f: [], sub: 'แนวท่อประปาและอุปกรณ์จากไฟล์ Google Earth · ตำแหน่งมาตรน้ำผู้ใช้น้ำจาก WMS' },
     meter: { t: 'การจดมาตรและออกใบแจ้งหนี้', f: [], sub: 'ความคืบหน้าการจดมาตรรอบล่าสุด และการติดตามเอกสาร BL/IV ใน TRCLOUD' },
     finance: { t: 'การเงิน', f: [], sub: 'งบกำไรขาดทุนจากฝ่ายบัญชี (หลัก) และ TRCLOUD (ผลเบื้องต้น) · กระทบยอดกับยอดออกบิล WMS' },
     projects: { t: 'โครงการ', f: [], sub: 'เน้นโครงการฝ่าย Operation (แหล่งน้ำ การผลิต ซ่อมบำรุง/มิเตอร์ Outsource) จาก ClickUp Space HEA · เลือก “ทั้งหมด” เพื่อดูทุก List' },
@@ -1716,7 +1864,7 @@
       const tn = sum(rs, (r) => r.net), tu = sum(rs, (r) => r.units);
       return `<div class="tam"><div class="tam-h"><h4>ตำบล${esc(br)}</h4><span>รวม <b>${mb(tn)}</b> ล้านบาท · ${int(tu)} ลบ.ม.</span></div>` + table([
         { h: 'หมู่', f: (r) => { const cn = Object.entries(r.con).filter(([, v]) => v > 0), cs = sum(cn, ([, v]) => v);
-            return esc(r.moo) + (r.moo === 'ไม่ระบุหมู่' ? ' <span class="pill warn">รอตรวจสอบ</span>' : '') + (r.net && cs / r.net >= 0.3 ? `<span class="warn-line">⚠ ${pct(cs / r.net)} เป็นลูกค้าสัญญา (${cn.map(([t]) => esc((TY_NAME[t] || t).replace(/^T[\d.]+ /, ''))).join(', ')})</span>` : ''); }, v: (r) => r.moo },
+            return esc(mooTxt(br, r.moo)) + (r.moo === 'ไม่ระบุหมู่' ? ' <span class="pill warn">รอตรวจสอบ</span>' : '') + (r.net && cs / r.net >= 0.3 ? `<span class="warn-line">⚠ ${pct(cs / r.net)} เป็นลูกค้าสัญญา (${cn.map(([t]) => esc((TY_NAME[t] || t).replace(/^T[\d.]+ /, ''))).join(', ')})</span>` : ''); }, v: (r) => r.moo },
         { h: 'ค่าน้ำสุทธิ', cls: 'bar-cell', f: (r) => barCell(`<b>${mb(r.net)}</b>`, r.net, mAll, brColor(br)), v: (r) => round2(r.net) },
         { h: 'ลบ.ม.', n: 1, f: (r) => int(r.units) }, { h: 'บาท/ลบ.ม.', n: 1, f: (r) => (r.units ? nf2.format(r.net / r.units) : '–') },
         { h: 'ผู้ใช้น้ำ/เดือน', n: 1, f: (r) => int(r.cust / nMon), v: (r) => Math.round(r.cust / nMon) }, { h: 'ใบแจ้งหนี้', n: 1, f: (r) => int(r.docs) },
@@ -2340,7 +2488,7 @@
     if (HT.units) ins.push(['warn', `อบต.ไม้ขาว (หอถังสูง) ใช้น้ำมากที่สุด ${int(HT.units)} ลบ.ม. แต่ราคาต่ำสุด ${fmtPU(pu(HT))} บาท/ลบ.ม.`, `เทียบ T1 ${fmtPU(pu(A('T1', Y1)))} · กปภ. ${fmtPU(pu(PW))} · ทอท. ${fmtPU(pu(AOT))} · T3 ${fmtPU(pu(T3))} บาท/ลบ.ม. — ทุก 1 บาท/ลบ.ม. ≈ ${mb(HT.units / months * 12)} ล้านบาท/ปี`]);
     if (T2.cust && T2b.cust) ins.push(['info', `T2 ลูกค้าเพิ่ม ${pctTxt(chg(T2.cust, T2b.cust))} แต่รายได้ต่อรายลดลง ${pctTxt(chg(arpu(T2), arpu(T2b)))}`, `รายได้ T2 รวม ${pctTxt(chg(T2.net, T2b.net))} — ลูกค้าใหม่ใช้น้ำน้อยกว่ารายเดิม ปริมาณน้ำรวม ${pctTxt(chg(T2.units, T2b.units))}`]);
     if (moov.length) { const lo = moov[0], hi = moov[moov.length - 1];
-      ins.push(['info', `รายได้ตามหมู่: ${lo.br} ${lo.moo} ${pctTxt(lo.c)} · ${hi.br} ${hi.moo} ${pctTxt(hi.c)}`, `ความเปลี่ยนแปลงในระดับหมู่มาจากลูกค้า T3 ไม่กี่ราย (โรงแรม/คอนโด) — ดูรายชื่อที่หน้า “การใช้น้ำเทียบปีก่อน”`]); }
+      ins.push(['info', `รายได้ตามหมู่: ${lo.br} ${mooTxt(lo.br, lo.moo)} ${pctTxt(lo.c)} · ${hi.br} ${mooTxt(hi.br, hi.moo)} ${pctTxt(hi.c)}`, `ความเปลี่ยนแปลงในระดับหมู่มาจากลูกค้า T3 ไม่กี่ราย (โรงแรม/คอนโด) — ดูรายชื่อที่หน้า “การใช้น้ำเทียบปีก่อน”`]); }
     const rec = [
       ['โอกาสหาลูกค้าแทนน้ำขายส่ง กปภ.', `กปภ. เคยซื้อเฉลี่ย ~${int(PW.units / Math.max(1, new Set(RW.rows.filter((r) => r.y === Y1 && r.ty === 'T2.2' && r.net > 0).map((r) => r.ym)).size))} ลบ.ม./เดือน ที่ ${fmtPU(pu(PW))} บาท/ลบ.ม. หากขายน้ำส่วนนี้ให้ลูกค้า T3 ได้ 10,000 ลบ.ม./เดือน ≈ +${mb(10000 * (pu(T3) || 0) * 12)} ล้านบาท/ปี — แนวทาง: จัดลำดับโครงการ/โรงแรมตามแนวท่อในแต่ละหมู่ที่ยังไม่เป็นลูกค้า หรือเจรจาสัญญา กปภ. รอบใหม่`],
       ['อัตราน้ำ อบต.ไม้ขาว (หอถังสูง) ต่ำสุดทุกกลุ่ม', `ราคาเฉลี่ย ${fmtPU(pu(HT))} บาท/ลบ.ม. ต่ำกว่าทุกกลุ่ม ทั้งที่ปริมาณสูงสุด — อาจใช้เป็นประเด็นเมื่อเจรจา/ทบทวนเงื่อนไขสัญญาสัมปทาน (ทุก +1 บาท ≈ +${mb(HT.units / months * 12)} ล้านบาท/ปี)`],
@@ -2383,7 +2531,7 @@
       </div>`;
     void nameS;
     $('t-moo').innerHTML = table([
-      { h: 'ตำบล', nw: 1, k: 'br' }, { h: 'หมู่', nw: 1, k: 'moo' }, { h: 'ลูกค้า', n: 1, f: (x) => int(x.c1) }, { h: `รายได้ ${L0}`, n: 1, f: (x) => baht(x.n0) }, { h: `รายได้ ${L1}`, n: 1, f: (x) => baht(x.n1) },
+      { h: 'ตำบล', nw: 1, k: 'br' }, { h: 'หมู่', nw: 1, f: (x) => esc(mooTxt(x.br, x.moo)), v: (x) => mooTxt(x.br, x.moo) }, { h: 'ลูกค้า', n: 1, f: (x) => int(x.c1) }, { h: `รายได้ ${L0}`, n: 1, f: (x) => baht(x.n0) }, { h: `รายได้ ${L1}`, n: 1, f: (x) => baht(x.n1) },
       { h: 'YoY', cls: 'dv-cell', f: (x) => { if (!x.n0) return '–'; const c = chg(x.n1, x.n0), w = Math.min(1, Math.abs(c) / 0.5) * 100; return `<span class="dvb"><span class="l">${c < 0 ? `<i style="width:${w.toFixed(1)}%"></i>` : ''}</span><span class="r">${c >= 0 ? `<i style="width:${w.toFixed(1)}%"></i>` : ''}</span><b class="${c >= 0 ? 'v-good' : 'v-bad'}">${pctTxt(c)}</b></span>`; }, v: (x) => (x.n0 ? pctTxt(chg(x.n1, x.n0)) : '') }, { h: 'ลบ.ม.', n: 1, f: (x) => int(x.u1) }, { h: 'บาท/ลบ.ม.', n: 1, f: (x) => (x.u1 ? nf2.format(x.n1 / x.u1) : '–') }, { h: 'รายได้/ราย/เดือน', n: 1, f: (x) => (x.cm1 ? int(x.n1 / x.cm1) : '–') },
     ], moo, ['รวม', '', int(sum(moo, (x) => x.c1)), baht(sum(moo, (x) => x.n0)), baht(sum(moo, (x) => x.n1)), '', int(sum(moo, (x) => x.u1)), '', '']);
     void mooSel;
