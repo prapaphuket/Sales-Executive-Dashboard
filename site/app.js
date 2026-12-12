@@ -309,7 +309,7 @@
     return {
       water, service, fee, cn, disc, gross: water + service + fee, net: sum(rows, (r) => r.net),
       units: sum(W.concat(L), (r) => r.units), free: sum(W, (r) => r.free), docs: sum(rows, (r) => r.docs),
-      billWaterInclVat: sum(W.concat(L, Cn), (r) => r.net + r.vat),  // ยอดแจ้งหนี้ค่าน้ำรวม VAT หักใบลดหนี้แล้ว (แก้ 12/12/69) legacyNoUnits: sum(L.filter((r) => r.units == null), (r) => r.net),
+      billWaterInclVat: sum(W.concat(L, Cn), (r) => r.net + r.vat), legacyNoUnits: sum(L.filter((r) => r.units == null), (r) => r.net),  // billWaterInclVat = ยอดแจ้งหนี้ค่าน้ำรวม VAT หักใบลดหนี้แล้ว (แก้ 12/12/69)
     };
   }
   // ยอดตามหมู่จาก moo_monthly (ใบแจ้งหนี้ค่าน้ำเท่านั้น) · รูปแบบเดียวกับ salesAgg · ไม่มีงานขาย/ใบลดหนี้/ลูกค้ารายใหญ่ระบบเดิม
@@ -1491,6 +1491,7 @@
           <div class="pm-map" id="pm-map" role="region" aria-label="แผนที่แนวท่อและมาตรน้ำ"></div>
           <div class="pm-tools">
             <div class="seg2" role="group" aria-label="แผนที่ฐาน"><button type="button" data-pb="sat" aria-pressed="${st.base === 'sat'}">ดาวเทียม</button><button type="button" data-pb="osm" aria-pressed="${st.base === 'osm'}">แผนที่</button></div>
+            <button type="button" class="btn ghost pm-fs" id="pm-pg" aria-pressed="false" title="คลิกมุมพื้นที่บนแผนที่ แล้วสรุปผู้ใช้น้ำที่อยู่ข้างใน">เลือกพื้นที่</button>
             <button type="button" class="btn ghost pm-fs" id="pm-ms" aria-pressed="false" title="คลิกจุดเริ่มต้นและจุดปลายบนแผนที่">วัดระยะตามแนวท่อ</button>
             <button type="button" class="btn ghost pm-fs" id="pm-fs" aria-pressed="false">เต็มจอ</button>
           </div>
@@ -1584,7 +1585,9 @@
       const pin = (ll, t) => L.marker(ll, { icon: L.divIcon({ className: 'pm-pin', html: `<span>${t}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false, interactive: false });
       const mReset = () => { ms.hy = null; ms.pts = []; ms.legs = []; ms.lay.clearLayers(); };
       const mShow = (html) => { mBox.hidden = false; mBox.innerHTML = html + `<div class="pm-meas-act">${ms.pts.length > 1 ? '<button type="button" class="linkbtn" data-mx="undo">ย้อนจุดล่าสุด</button>' : ''}${ms.hy ? '<button type="button" class="linkbtn" data-mx="hydro">ส่งไปคำนวณแรงดัน</button>' : ''}<button type="button" class="linkbtn" data-mx="again">วัดใหม่</button><button type="button" class="linkbtn" data-mx="close">ปิด</button></div>`; };
+      let pgOff = null;   // ตั้งค่าในส่วน "เลือกพื้นที่" ด้านล่าง: ปิดโหมดเลือกพื้นที่เมื่อเริ่มวัดระยะ
       const mSet = (on) => {
+        if (on && pgOff) pgOff();
         ms.on = on; mBtn.setAttribute('aria-pressed', String(on)); box.classList.toggle('pm-measuring', on); mReset();
         if (on) { map.closePopup(); mShow('<b>วัดระยะตามแนวท่อ</b><br>คลิกจุดเริ่มต้นบนหรือใกล้แนวท่อ (ไม่เกิน 60 ม.)'); } else mBox.hidden = true;
       };
@@ -1776,10 +1779,90 @@
           const go = () => { $('drill').close(); inf.li = x.r.lines[0]; inf.mode = 'run'; lineInfo(); map.fitBounds(L.latLngBounds(x.r.lines.flatMap((li) => lines[li][2]).concat(x.ms.map((m) => [m.lat, m.lng]))).pad(0.1)); };
           tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); });
       });
-      gLines.on('click', (e) => { if (ms.on) return; L.DomEvent.stop(e); inf.li = e.layer._li; lineInfo(); });
+      gLines.on('click', (e) => { if (ms.on || pg.on) return; L.DomEvent.stop(e); inf.li = e.layer._li; lineInfo(); });
       map.on('click', (e) => { if (ms.on) onPick(e.latlng); });
       [gLines, gM, ...Object.values(gK)].forEach((g) => g.on('click', (e) => { if (ms.on) { L.DomEvent.stop(e); map.closePopup(); onPick(e.latlng); } }));
       map.on('popupopen', () => { if (ms.on) map.closePopup(); });
+      // ---- เลือกพื้นที่ (โพลิกอน): คลิกจุดรอบพื้นที่ แล้วสรุปผู้ใช้น้ำที่อยู่ข้างใน (ขอ 12/12/69) ----
+      const pg = { on: false, pts: [], done: false, cust: [], area: 0, lay: L.layerGroup().addTo(map) };
+      const pgBtn = $('pm-pg');
+      pgOff = () => { if (pg.on) pgSet(false); };
+      const inPoly = (lat, lng, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [yi, xi] = P[i], [yj, xj] = P[j]; if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c; } return c; };
+      const polyArea = (P) => { const y0 = P[0][0], kx = 111320 * Math.cos(y0 * Math.PI / 180), ky = 110540; let a = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) a += (P[j][1] * kx) * (P[i][0] * ky) - (P[i][1] * kx) * (P[j][0] * ky); return Math.abs(a / 2); };
+      const pgDraw = () => {
+        pg.lay.clearLayers();
+        if (!pg.pts.length) return;
+        if (pg.done) L.polygon(pg.pts, { color: '#ef4444', weight: 3, fillColor: '#ef4444', fillOpacity: 0.08, interactive: false, renderer: rend }).addTo(pg.lay);
+        else {
+          L.polyline(pg.pts, { color: '#ef4444', weight: 3, dashArray: '6 6', interactive: false, renderer: rend }).addTo(pg.lay);
+          pg.pts.forEach((p, i) => L.circleMarker(p, { radius: i ? 5 : 8, color: '#ef4444', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false, renderer: rend }).addTo(pg.lay));
+        }
+        if (pg.done) pg.cust.forEach((c) => L.circleMarker([c.lat, c.lng], { radius: 8, color: '#ef4444', weight: 2.5, fill: false, interactive: false, renderer: rend }).addTo(pg.lay));
+      };
+      const pgHelp = () => { mBox.hidden = false; mBox.innerHTML = `<b>เลือกพื้นที่</b><br>${pg.pts.length < 3 ? `คลิกมุมพื้นที่ทีละจุด (อย่างน้อย 3 จุด · สี่เหลี่ยม = 4 จุด) · มีแล้ว ${pg.pts.length} จุด` : `มี ${pg.pts.length} จุด · คลิกจุดแรก ดับเบิลคลิก หรือกด "ปิดพื้นที่" เพื่อสรุปผล`}
+        <div class="pm-meas-act">${pg.pts.length >= 3 ? '<button type="button" class="linkbtn" data-px="close">ปิดพื้นที่</button>' : ''}${pg.pts.length ? '<button type="button" class="linkbtn" data-px="undo">ย้อนจุดล่าสุด</button>' : ''}<button type="button" class="linkbtn" data-px="off">ยกเลิก</button></div>`; };
+      const pgSet = (on) => {
+        if (on && ms.on) mSet(false);
+        pg.on = on; pgBtn.setAttribute('aria-pressed', String(on)); box.classList.toggle('pm-measuring', on);
+        if (on) { pg.pts = []; pg.done = false; pg.cust = []; pgDraw(); map.closePopup(); inf.li = null; lineInfo(); map.doubleClickZoom.disable(); pgHelp(); }
+        else { map.doubleClickZoom.enable(); if (!pg.done) { pg.pts = []; pgDraw(); } mBox.hidden = true; }
+      };
+      const pgFinish = () => {
+        if (pg.pts.length < 3) return;
+        pg.done = true; pgSet(false);
+        pg.area = polyArea(pg.pts);
+        pg.cust = filtered().filter((m) => inPoly(m.lat, m.lng, pg.pts)).map((m) => { const nl = nearOf.get(m), r = nl ? lineIdx.run(nl.li) : null; return { ...m, d: nl ? nl.d : null, run: r ? r.id : null, runLab: r ? runLab(r) : '' }; })
+          .sort((a, b) => a.ty.localeCompare(b.ty) || a.reg.localeCompare(b.reg));
+        pgDraw(); pgInfo();
+      };
+      const pgCols = custCols.map((c) => (c.h === 'ห่างจากท่อ (ม.)' ? { h: 'แนวท่อใกล้สุด', nw: 1, f: (r) => (r.run ? `แนว ${r.run}` : '–'), v: (r) => (r.run ? `แนว ${r.run}` : '') } : c));
+      pgCols.splice(pgCols.findIndex((c) => c.h === 'แนวท่อใกล้สุด') + 1, 0, { h: 'ห่างจากท่อ (ม.)', n: 1, f: (r) => (r.d == null ? '–' : nf0.format(r.d)), v: (r) => (r.d == null ? '' : Math.round(r.d)) });
+      const pgInfo = () => {
+        const cust = pg.cust, byTy = {};
+        cust.forEach((c) => { const x = byTy[c.ty] || (byTy[c.ty] = { n: 0, u3: 0, net: 0 }); x.n++; x.u3 += c.u3 || 0; x.net += c.net || 0; });
+        const tyRows = Object.entries(byTy).sort((a, b) => b[1].n - a[1].n);
+        const runs = {}; cust.forEach((c) => { const k = c.run ? `แนว ${c.run}` : 'ไม่มีท่อใน 200 ม.'; runs[k] = (runs[k] || 0) + 1; });
+        const runTxt = Object.entries(runs).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${k} ${int(n)}`).join(' · ');
+        const tu3 = sum(cust, (c) => c.u3), tnet = sum(cust, (c) => c.net);
+        iBox.hidden = false;
+        iBox.innerHTML = `<div class="pm-info-h"><b>ผู้ใช้น้ำในพื้นที่ที่เลือก</b><button type="button" class="linkbtn" data-px="clear" aria-label="ปิดและล้างพื้นที่">ปิด</button></div>
+          <div class="pm-info-s"><span>พื้นที่ประมาณ <b>${nf0.format(pg.area)}</b> ตร.ม. (${nf1.format(pg.area / 1600)} ไร่) · ${int(pg.pts.length)} มุม</span><span>ตัวกรองที่ใช้: ${esc(scopeTxt())}</span></div>
+          <div class="pm-info-big"><b>${int(cust.length)}</b> ราย · ใช้น้ำเฉลี่ย <b>${nf0.format(tu3)}</b> ลบ.ม./เดือน · ค่าน้ำบิลล่าสุดรวม ${nf0.format(tnet)} บาท</div>
+          ${tyRows.length ? `<table class="t small"><thead><tr><th>ประเภท</th><th class="n">ราย</th><th class="n">ลบ.ม./เดือน*</th><th class="n">ค่าน้ำบิลล่าสุด</th></tr></thead><tbody>${tyRows.map(([t, x]) => `<tr><td><i class="pm-dot" style="background:${MTY[t] || '#cbd5e1'}"></i>${esc(TY_NAME[t] || t)}</td><td class="n">${int(x.n)}</td><td class="n">${nf0.format(x.u3)}</td><td class="n">${nf0.format(x.net)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">ไม่มีมาตรน้ำในพื้นที่นี้ตามตัวกรองปัจจุบัน</p>'}
+          ${runTxt ? `<div class="pm-info-s"><span>แนวท่อที่ใกล้ที่สุด: ${esc(runTxt)}</span></div>` : ''}
+          <div class="pm-info-act">${cust.length ? '<button type="button" class="btn" data-px="list">ดูรายชื่อ</button><button type="button" class="btn ghost" data-px="csv">Export CSV</button>' : ''}<button type="button" class="btn ghost" data-px="redo">วาดพื้นที่ใหม่</button></div>
+          <p class="pm-hint">* เฉลี่ยจากบิลค่าน้ำล่าสุดไม่เกิน 3 ใบ (4 เดือนล่าสุด) · นับเฉพาะมาตรที่มีพิกัดและตรงตามตัวกรองประเภท/ตำบล/หมู่ทางซ้าย · เปลี่ยนตัวกรองแล้วกด "วาดพื้นที่ใหม่"</p>`;
+      };
+      const pgCsv = () => {
+        const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        const rows = [
+          [q('ผู้ใช้น้ำในพื้นที่ที่เลือก – HEA'), q('ข้อมูล ณ ' + (S.asof || ''))].join(','),
+          [q('ตัวกรอง'), q(scopeTxt()), q('พื้นที่ (ตร.ม.)'), Math.round(pg.area), q('จำนวนผู้ใช้น้ำ'), pg.cust.length, q('ลบ.ม./เดือน รวม (เฉลี่ย 3 บิล)'), Math.round(sum(pg.cust, (c) => c.u3))].join(','),
+          [q('มุมพื้นที่ (lat lng)'), q(pg.pts.map((p) => p[0].toFixed(6) + ' ' + p[1].toFixed(6)).join('; '))].join(','),
+          '',
+          pgCols.map((c) => q(c.h)).concat([q('lat'), q('lng')]).join(','),
+          ...pg.cust.map((r) => pgCols.map((c) => q(c.v ? c.v(r) : r[c.k])).concat([r.lat, r.lng]).join(',')),
+        ];
+        const blob = new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `HEA_ผู้ใช้น้ำในพื้นที่_${pg.cust.length}ราย_${S.asof || ''}.csv`; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+      const pgPick = (ll) => {
+        if (pg.pts.length >= 3) { const a = map.latLngToContainerPoint(pg.pts[0]), b = map.latLngToContainerPoint(ll); if (a.distanceTo(b) < 12) { pgFinish(); return; } }
+        pg.pts.push([ll.lat, ll.lng]); pgDraw(); pgHelp();
+      };
+      pgBtn.addEventListener('click', () => { if (pg.on) pgSet(false); else { pg.done = false; iBox.hidden = true; pgSet(true); } });
+      mBox.addEventListener('click', (e) => { const b = e.target.closest('[data-px]'); if (!b || !pg.on) return; const x = b.dataset.px;
+        if (x === 'close') pgFinish(); else if (x === 'undo') { pg.pts.pop(); pgDraw(); pgHelp(); } else if (x === 'off') pgSet(false); });
+      iBox.addEventListener('click', (e) => { const b = e.target.closest('[data-px]'); if (!b) return; const x = b.dataset.px;
+        if (x === 'clear') { pg.done = false; pg.pts = []; pg.cust = []; pgDraw(); iBox.hidden = true; }
+        else if (x === 'redo') { iBox.hidden = true; pgSet(true); }
+        else if (x === 'list') drill(`ผู้ใช้น้ำในพื้นที่ที่เลือก ${int(pg.cust.length)} ราย`, pgCols, pg.cust, `พื้นที่ประมาณ ${nf0.format(pg.area)} ตร.ม. · ${esc(scopeTxt())}`);
+        else if (x === 'csv') pgCsv(); });
+      map.on('click', (e) => { if (pg.on) pgPick(e.latlng); });
+      map.on('dblclick', () => { if (pg.on && pg.pts.length >= 3) { pg.pts.pop(); pgFinish(); } });
+      [gLines, gM, ...Object.values(gK)].forEach((g) => g.on('click', (e) => { if (pg.on) { L.DomEvent.stop(e); map.closePopup(); pgPick(e.latlng); } }));
+      map.on('popupopen', () => { if (pg.on) map.closePopup(); });
       sync();
       const sel = drawMeters();
       fit(sel);   // เริ่มที่พื้นที่ให้บริการ (ตำแหน่งมาตร) · แนวท่อบางส่วนยาวออกนอกพื้นที่ (นาเตย) เลื่อนแผนที่ดูได้
