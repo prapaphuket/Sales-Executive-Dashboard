@@ -32,7 +32,7 @@ nu as (
   union all
   select to_char(fb.d1, 'YYYY-MM'), to_char(f.bill_date, 'YYYY-MM'), coalesce((select cwb.branch_id from customer_waters cwb join branches bb on bb.id = cwb.branch_id where cwb.id = f.customer_water_id and bb.name in ('ไม้ขาว', 'สาคู')), f.branch_id), coalesce(cw.ty, '?'), f.customer_water_id, 0, 0, f.subtotal::numeric, 'F'
   from vw_dash_bill_invoice_fees f join firstbill fb on fb.customer_water_id = f.customer_water_id left join cw on cw.id = f.customer_water_id
-  where f.status = 'active' and fb.d1 between $1::date and $2::date and f.bill_date between $1::date and $2::date and not exists (select 1 from record_invoices zd where zd.invoice_number = f.invoice_number and zd.customer_water_id = f.customer_water_id and zd.status <> 'cancelled')),
+  where f.status = 'active' and fb.d1 between $1::date and $2::date and f.bill_date between $1::date and $2::date and not exists (select 1 from record_invoices zd where zd.invoice_number = regexp_replace(f.invoice_number, '-\d+$', '') and zd.customer_water_id = f.customer_water_id and (zd.invoice_number = f.invoice_number or (abs(zd.total - f.total) < 0.01 and zd.issue_date = f.bill_date)) and zd.status <> 'cancelled')),
 newrev as (select fm, m, branch_id, ty, count(distinct cwid) filter (where k = 'W') n, sum(net) net, sum(units) units, sum(fee) fee from nu group by 1, 2, 3, 4)
 select json_build_object('ds', 'customers',
   'cols', json_build_array('m','br','ty','active','new'),

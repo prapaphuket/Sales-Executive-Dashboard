@@ -14,7 +14,7 @@ s as (
          else i.discount * (i.sum + i.sum_service) / i.total_before_discount end net, i.water_unit units from inv i
   union all
   select f.customer_water_id, f.bill_date, f.subtotal::numeric, null from vw_dash_bill_invoice_fees f, p
-  where f.status = 'active' and f.customer_water_id in (select cw from big) and f.invoice_number not like 'BL%' and not exists (select 1 from record_invoices zd where zd.invoice_number = f.invoice_number and zd.customer_water_id = f.customer_water_id and zd.status <> 'cancelled')
+  where f.status = 'active' and f.customer_water_id in (select cw from big) and f.invoice_number not like 'BL%' and not exists (select 1 from record_invoices zd where zd.invoice_number = regexp_replace(f.invoice_number, '-\d+$', '') and zd.customer_water_id = f.customer_water_id and (zd.invoice_number = f.invoice_number or (abs(zd.total - f.total) < 0.01 and zd.issue_date = f.bill_date)) and zd.status <> 'cancelled')
     and (f.bill_date between p.a1 and p.a2 or f.bill_date between p.b1 and p.b2)
   union all
   select n.customer_water_id, n.issue_date, -(n.total * (n.sum + n.sum_service) / nullif(n.sum + n.sum_service + n.vat, 0)), null from vw_dash_credit_notes n, p

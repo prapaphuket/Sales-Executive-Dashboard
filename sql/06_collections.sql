@@ -21,6 +21,9 @@ r0 as (
          case when bf.customer_water_id in (select cw from big) and coalesce(bf.bill_number, '') not like 'IV%' then 'water_legacy' else 'fee' end,
          bf.payment_type, bf.total::numeric, coalesce(bf.withhold_tax_amount, 0)
   from bill_fees bf left join bill_invoice_fees fi on fi.id = bf.bill_invoice_fee_id where bf.status = 'active'
+    -- ใบเสร็จระบบเดิมของลูกค้ารายใหญ่ที่นำเข้า record_bills แล้ว (11/12/69, ใบแจ้งหนี้เดิมเปลี่ยนเลขเป็น -1) ไม่นับซ้ำ
+    and not exists (select 1 from bill_invoice_fees zf join record_invoices zi on zi.customer_water_id = zf.customer_water_id and zi.invoice_number = regexp_replace(zf.invoice_number, '-\d+$', '') and zi.status <> 'cancelled' and abs(zi.total - zf.total) < 0.01
+                    join record_bills zb on zb.record_invoice_id = zi.id and zb.status = 'paymented' where zf.bill_fee_id = bf.id)
   union all
   select coalesce(payment_date, bill_date), branch_id, 'bond', payment_type, total, 0::numeric  -- view เงินประกันไม่มีคอลัมน์ภาษีหัก ณ ที่จ่าย
   from vw_dash_bill_payment_bonds where coalesce(status, '') <> 'cancelled'),
