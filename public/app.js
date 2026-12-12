@@ -309,7 +309,7 @@
     return {
       water, service, fee, cn, disc, gross: water + service + fee, net: sum(rows, (r) => r.net),
       units: sum(W.concat(L), (r) => r.units), free: sum(W, (r) => r.free), docs: sum(rows, (r) => r.docs),
-      billWaterInclVat: sum(W.concat(L), (r) => r.net + r.vat), legacyNoUnits: sum(L.filter((r) => r.units == null), (r) => r.net),
+      billWaterInclVat: sum(W.concat(L, Cn), (r) => r.net + r.vat),  // ยอดแจ้งหนี้ค่าน้ำรวม VAT หักใบลดหนี้แล้ว (แก้ 12/12/69) legacyNoUnits: sum(L.filter((r) => r.units == null), (r) => r.net),
     };
   }
   // ยอดตามหมู่จาก moo_monthly (ใบแจ้งหนี้ค่าน้ำเท่านั้น) · รูปแบบเดียวกับ salesAgg · ไม่มีงานขาย/ใบลดหนี้/ลูกค้ารายใหญ่ระบบเดิม
@@ -323,10 +323,10 @@
     const by = (k) => sum(rows.filter((r) => r.k === k), (r) => r.amt);
     return { water: by('water'), fee: by('fee'), bond: by('bond'), total: sum(rows, (r) => r.amt), wht: sum(rows, (r) => r.wht), n: sum(rows, (r) => r.n), zero: sum(rows, (r) => r.zero_n) };
   }
-  function arAgg() {
-    const rows = S.ar.filter((r) => okBr(r.br) && okTy(r.ty));
+  function arAgg() {   // ลูกหนี้ค่าน้ำเท่านั้น (kind = water) · ลูกหนี้งานขายแยกไว้ใน fee (แก้ 12/12/69: เดิมรวมงานขายในยอด "ลูกหนี้ค่าน้ำ")
+    const all = S.ar.filter((r) => okBr(r.br) && okTy(r.ty)), rows = all.filter((r) => r.kind !== 'fee'), fee = sum(all.filter((r) => r.kind === 'fee'), (r) => r.amt);
     const b = {}; AGING.forEach((g) => { b[g.k] = sum(rows.filter((r) => r.bk === g.k), (r) => r.amt); });
-    return { rows, b, total: sum(rows, (r) => r.amt), overdue: b[1] + b[2] + b[3] + b[4], n: sum(rows, (r) => r.n), legacy: sum(rows.filter((r) => r.legacy), (r) => r.amt) };
+    return { rows, b, fee, total: sum(rows, (r) => r.amt), overdue: b[1] + b[2] + b[3] + b[4], n: sum(rows, (r) => r.n), legacy: sum(rows.filter((r) => r.legacy), (r) => r.amt) };
   }
   function cmpPill(cur, prev, label, opts = {}) {
     if (opts.na) return `<span class="pill na" title="${esc(opts.na)}">${label}: ไม่เปรียบเทียบ</span>`;
@@ -734,9 +734,9 @@
   const mkL = (ms, g) => {   // g(k, m) → ยอดของกลุ่ม (ค่าใช้จ่ายเป็นบวก)
     const f = (fn) => Object.fromEntries(ms.map((m) => [m, fn(m)])), L = {};
     L.sales = f((m) => g('rev_sales', m)); L.other = f((m) => g('rev_other', m)); L.income = f((m) => L.sales[m] + L.other[m]);
-    L.cogs = f((m) => g('cos', m)); L.gm = f((m) => L.income[m] - L.cogs[m]);
+    L.cogs = f((m) => g('cos', m)); L.gm = f((m) => L.sales[m] - L.cogs[m]);  // กำไรขั้นต้นมาตรฐาน = รายได้จากการขาย − ต้นทุนขาย (ไม่รวมรายได้อื่น · แก้ 12/12/69)
     L.sell = f((m) => g('sell', m)); L.rm = f((m) => g('rm', m)); L.admin = f((m) => g('admin', m)); L.sga = f((m) => L.sell[m] + L.rm[m] + L.admin[m]);
-    L.ebitda = f((m) => L.gm[m] - L.sga[m]); L.dep = f((m) => g('dep', m)); L.ebit = f((m) => L.ebitda[m] - L.dep[m]);
+    L.ebitda = f((m) => L.gm[m] + L.other[m] - L.sga[m]); L.dep = f((m) => g('dep', m)); L.ebit = f((m) => L.ebitda[m] - L.dep[m]);
     L.int = f((m) => g('int', m)); L.ebt = f((m) => L.ebit[m] - L.int[m]); L.tax = f((m) => g('tax', m)); L.np = f((m) => L.ebt[m] - L.tax[m]);
     return L;
   };
@@ -750,7 +750,7 @@
       badge: `<span class="pill warn" title="${esc(P.status)}">ผลเบื้องต้น</span> <span class="pill na">TRCLOUD</span>`,
       src: `${esc(P.source)} · ดึง ${dShort(P.pulled)}${P.recon && P.recon.length ? ' · ' + P.recon.map((r) => `กระทบยอดผลรวมรายเดือนกับยอดสะสม ${mLabel(r.from)}–${mLabel(r.to)}: ${int(r.accounts)} บัญชี ${r.diffs ? 'ต่าง ' + int(r.diffs) : 'ตรงทุกบัญชี'}`).join(' · ') : ''}`,
       defs: 'Income = รายได้ขายน้ำและบริการ (400, 410) + รายได้อื่น (411, 420) · ต้นทุนขาย = 510, 511, 512, 514 · ค่าซ่อมแซม (513, 5308) อยู่ใน SG&A · ค่าเสื่อม/ตัดจำหน่าย = 5309, 5310 · หนี้สงสัยจะสูญ (5312) อยู่ใน SG&A',
-      lines: [['sales', 'รายได้จากการขายน้ำและบริการ (400, 410)'], ['other', 'รายได้อื่น (411, 420)'], ['income', 'รายได้รวม (Income)', 's'], ['cogs', 'ต้นทุนขายและบริการ (510–512, 514)'], ['gm', 'กำไรขั้นต้น', 's'],
+      lines: [['sales', 'รายได้จากการขายน้ำและบริการ (400, 410)'], ['other', 'รายได้อื่น (411, 420)'], ['income', 'รายได้รวม (Income)', 's'], ['cogs', 'ต้นทุนขายและบริการ (510–512, 514)'], ['gm', 'กำไรขั้นต้น (รายได้จากการขาย − ต้นทุนขาย)', 's'],
         ['sell', 'ค่าใช้จ่ายในการขาย (520)'], ['rm', 'ค่าซ่อมแซมและบำรุงรักษา (513, 5308)'], ['admin', 'ค่าใช้จ่ายบริหารอื่น (530x–531x)'], ['ebitda', 'EBITDA', 's'], ['dep', 'ค่าเสื่อมราคา/ค่าตัดจำหน่าย (5309, 5310)'],
         ['ebit', 'EBIT', 's'], ['int', 'ดอกเบี้ยจ่าย (550)'], ['ebt', 'กำไร(ขาดทุน)ก่อนภาษี', 's'], ['tax', 'ภาษีเงินได้ (600)'], ['np', 'กำไร(ขาดทุน)สุทธิ', 's']],
       detail: () => { const gl = Object.fromEntries((P.groups || []).map((g) => [g.key, g.label])); return P.accounts.map((a) => ({ code: a.acc, label: a.name, grp: gl[a.grp] || a.grp, v: Object.fromEntries(ms.map((m, i) => [m, a.grp.startsWith('rev') ? a.v[i] : -a.v[i]])) })); },
@@ -769,6 +769,7 @@
     const notes = [
       `ตัวเลขรายเดือนตรงกับยอดรวมย่อยในไฟล์ทุกเดือน (กำไรส่วนเกิน · ขั้นต้น · EBITDA · ก่อนภาษี · สุทธิ) ${int(ms.length)} เดือน`,
       tc ? `ช่อง "รวม" ปี ${+ms[ms.length - 1].slice(0, 4) + 543} ในไฟล์บัญชีแสดงขาดทุนสุทธิ ${baht(-tc.file_total)} บาท แต่ผลรวมรายเดือนในไฟล์เดียวกันได้ ${baht(-tc.sum_months)} บาท (ต่าง ${baht(Math.abs(tc.diff))} บาท = หนี้สงสัยจะสูญที่ช่องรวมไม่ได้บวก) — dashboard ใช้ผลรวมรายเดือน` : '',
+      'กำไรขั้นต้นใน dashboard = รายได้ขายน้ำและค่าบริการ − ต้นทุนขาย (ไม่รวมรายได้อื่น) จึงต่างจากบรรทัด "กำไรขั้นต้น" ในไฟล์ฝ่ายบัญชีเท่ากับรายได้อื่น (R2.2–R2.6) · EBITDA และบรรทัดถัดไปยังตรงกับไฟล์',
       'ค่าเสื่อม/ค่าตัดจำหน่ายในงบบัญชีรวมค่าผลประโยชน์พนักงาน หนี้สงสัยจะสูญ และกำไร(ขาดทุน)จากการจำหน่ายทรัพย์สิน (อยู่ใต้ EBITDA ตามโครงงบของฝ่ายบัญชี)',
       'ก.ย.–ต.ค. 69: รายได้ขายน้ำในงบบัญชีน้อยกว่า TRCLOUD เท่ากับบิลหอถัง ม.5 ท่าเรือ (AR00C-03022) — ฝ่ายบัญชีไม่รับรู้รายได้ 2 เดือนนี้ (ดูแท็บกระทบยอด 3 แหล่ง)',
     ].filter(Boolean);
@@ -776,7 +777,7 @@
       badge: `<span class="pill up" title="งบปิดงวดจากฝ่ายบัญชี">งบฝ่ายบัญชี</span> <span class="pill na">รับ ${dShort(P.received)}</span>`,
       src: `${esc(P.source)} · รับไฟล์ ${dShort(P.received)}`,
       defs: 'โครงงบตามฝ่ายบัญชี · Income = รายได้ขายน้ำ (R1) + รายได้ค่าบริการ (R2.1) + รายได้อื่น (R2.2–R2.6) · ต้นทุนขาย = ต้นทุนผันแปร (สารเคมี ไฟฟ้า น้ำดิบ) + ต้นทุนคงที่ (พนักงาน ค่าตอบแทน อบต. ตรวจคุณภาพน้ำ ค่าเช่าที่ดิน ต้นทุนในการขายน้ำ) · ค่าเสื่อมรวมค่าผลประโยชน์พนักงานและหนี้สงสัยจะสูญ',
-      lines: [['sales', 'รายได้จากการขายน้ำและค่าบริการ (R1, R2.1)'], ['other', 'รายได้อื่น (R2.2–R2.6)'], ['income', 'รายได้รวม (Income)', 's'], ['cogs', 'ต้นทุนผันแปร + ต้นทุนคงที่ (X1, X2)'], ['gm', 'กำไรขั้นต้น (รวมรายได้อื่น)', 's'],
+      lines: [['sales', 'รายได้จากการขายน้ำและค่าบริการ (R1, R2.1)'], ['other', 'รายได้อื่น (R2.2–R2.6)'], ['income', 'รายได้รวม (Income)', 's'], ['cogs', 'ต้นทุนผันแปร + ต้นทุนคงที่ (X1, X2)'], ['gm', 'กำไรขั้นต้น (รายได้จากการขาย − ต้นทุนขาย · ไม่รวมรายได้อื่น)', 's'],
         ['sell', 'ค่าใช้จ่ายในการขาย (X3.1–X3.2)'], ['rm', 'ค่าซ่อมแซมและบำรุงรักษา (X3.4)'], ['admin', 'ค่าใช้จ่ายบริหารอื่น (X3.3, X3.5–X3.12)'], ['ebitda', 'EBITDA', 's'], ['dep', 'ค่าเสื่อม/ตัดจำหน่าย ผลประโยชน์พนักงาน หนี้สงสัยจะสูญ'],
         ['ebit', 'EBIT', 's'], ['int', 'ต้นทุนทางการเงิน (X4)'], ['ebt', 'กำไร(ขาดทุน)ก่อนภาษี', 's'], ['tax', 'ภาษีเงินได้ (X5)'], ['np', 'กำไร(ขาดทุน)สุทธิ', 's']],
       detail: () => { const gname = { rev: 'รายได้ขายน้ำ', var: 'ต้นทุนผันแปร', fix: 'ต้นทุนคงที่', oth: 'รายได้อื่น', sga: 'ค่าใช้จ่ายขายและบริหาร', dep: 'ค่าเสื่อมและรายการไม่ใช่เงินสด', fin: 'ต้นทุนทางการเงิน', tax: 'ภาษีเงินได้' };
@@ -812,15 +813,15 @@
     const w = wmsOf(m, 'net'), wL = wmsOf(ly, 'net'), wP = pm ? wmsOf(pm, 'net') : null;
     const kp = `<div class="kpis" style="margin-top:12px">
       ${accK('income', 'Income', { sub: 'รายได้รวม = รายได้ขายน้ำและค่าบริการ + รายได้อื่น' })}
-      ${accK('ebitda', 'EBITDA', { sub: 'Income − ต้นทุนขาย − ค่าใช้จ่ายขายและบริหาร (ก่อนค่าเสื่อม/ตัดจำหน่าย ดอกเบี้ย ภาษี)' })}
+      ${accK('ebitda', 'EBITDA', { sub: 'กำไรขั้นต้น + รายได้อื่น − ค่าใช้จ่ายขายและบริหาร (ก่อนค่าเสื่อม/ตัดจำหน่าย ดอกเบี้ย ภาษี)' })}
       ${accK('np', L.np[m] < 0 ? 'Net Loss' : 'Net Income', { sub: 'กำไร(ขาดทุน)สุทธิ' })}
       ${kpi(`ปริมาณขาย – ${mLabel(m)}`, int(u), 'ลบ.ม.', 'ปริมาณน้ำตามใบแจ้งหนี้ใน WMS (ทุกประเภทผู้ใช้น้ำ)', [cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', u, uL), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', u, uP) : null])}
       ${kpi(`ยอดออกบิล WMS – ${mLabel(m)}`, mb(w), 'ล้านบาท', 'ยอดใบแจ้งหนี้ใน WMS ก่อน VAT หลังหักส่วนลด/ใบลดหนี้ · ไม่ใช่รายได้ตามบัญชี (ดูแท็บกระทบยอด 3 แหล่ง)', [cmpRow('เทียบ ' + mLabel(ly) + ' (YoY)', w, wL), pm ? cmpRow('เทียบ ' + mLabel(pm) + ' (MoM)', w, wP) : null])}
     </div>`;
-    const ROWS = [['income', 'Income'], ['cogs', 'COGS', 1], ['gm', 'Gross Margin'], ['gmp', '% GM'], ['sga', 'SG&A', 1], ['ebitda', 'EBITDA'], ['ebit', 'EBIT'], ['ebt', 'EBT'], ['np', 'Net Income']];
-    const gmp = (inc, gm) => (inc ? gm / inc : null);
+    const ROWS = [['income', 'Income'], ['sales', 'Sales (ขายน้ำ+บริการ)'], ['cogs', 'COGS', 1], ['gm', 'Gross Margin'], ['gmp', '% GM'], ['other', 'Other Income'], ['sga', 'SG&A', 1], ['ebitda', 'EBITDA'], ['ebit', 'EBIT'], ['ebt', 'EBT'], ['np', 'Net Income']];
+    const gmp = (sal, gm) => (sal ? gm / sal : null);  // % GM = กำไรขั้นต้น ÷ รายได้จากการขาย
     const cmpTable = (id, title, hint, la, lb, Av, Bv, tagH) => card(id, title, hint, '', `<div class="tbl-wrap"><table class="t" data-csvable="1"><thead><tr><th>ล้านบาท</th><th class="n">${la}</th><th class="n">${lb}</th><th class="n">ผลต่าง</th><th class="n">${tagH}</th></tr></thead><tbody>${ROWS.map(([k, l, cost]) => {
-      if (k === 'gmp') { const a = gmp(Av('income'), Av('gm')), b = gmp(Bv('income'), Bv('gm')); return `<tr><td class="sub">${l}</td><td class="n">${pct(a)}</td><td class="n">${pct(b)}</td><td class="n">${a == null || b == null ? '–' : (a - b >= 0 ? '+' : '−') + nf1.format(Math.abs(a - b) * 100) + ' pp'}</td><td class="n"></td></tr>`; }
+      if (k === 'gmp') { const a = gmp(Av('sales'), Av('gm')), b = gmp(Bv('sales'), Bv('gm')); return `<tr><td class="sub">${l}</td><td class="n">${pct(a)}</td><td class="n">${pct(b)}</td><td class="n">${a == null || b == null ? '–' : (a - b >= 0 ? '+' : '−') + nf1.format(Math.abs(a - b) * 100) + ' pp'}</td><td class="n"></td></tr>`; }
       const a = Av(k), b = Bv(k); return `<tr${['gm', 'ebitda', 'np'].includes(k) ? ' class="sum"' : ''}><td>${l}</td><td class="n" data-v="${a == null ? '' : a.toFixed(2)}">${fmtP(a)}</td><td class="n" data-v="${b == null ? '' : b.toFixed(2)}">${fmtP(b)}</td><td class="n">${a == null || b == null ? '–' : fmtP(a - b)}</td>${chCell(chP(a, b), cost)}</tr>`; }).join('')}</tbody></table></div>`, { csv: 1 });
     const t1 = hasLy ? cmpTable('c-fs-yoy', `① ${mLabel(m)} เทียบ ${mLabel(ly)} (YoY)`, esc(A.name), mLabel(m), mLabel(ly), (k) => L[k][m], (k) => L[k][ly], '% YoY')
       : card('c-fs-yoy', `① ${mLabel(m)} เทียบ ${mLabel(ly)} (YoY)`, esc(A.name), '', `<div class="state">${A.key === 'trc' ? 'TRCLOUD ไม่มียอดปี ' + thY(ly.slice(0, 4)) + ' — เลือกแหล่ง "งบฝ่ายบัญชี" เพื่อเทียบปีก่อน' : 'ไม่มียอดเดือนเดียวกันของปีก่อน'}</div>`);
@@ -859,12 +860,12 @@
     const T = (k) => plSum(L, k, sel);
     const pick = `<select id="f-plper" aria-label="เลือกงวด">${YS.slice().reverse().map((y) => { const my = ms.filter((m) => m.startsWith(y)); return `<optgroup label="ปี ${thY(y)}"><option value="ytd:${y}"${per === 'ytd:' + y ? ' selected' : ''}>${mLabel(my[0])}–${mLabel(my[my.length - 1])} (รวม)</option>${my.slice().reverse().map((x) => `<option value="${x}"${x === per ? ' selected' : ''}>${mLong(x)}</option>`).join('')}</optgroup>`; }).join('')}</select>`;
     const rows = A.lines.map(([k, l, s]) => `<tr${s ? ' class="sum"' : ''}><td class="nw">${esc(l)}</td>${msY.map((m) => `<td class="n${sel.includes(m) ? ' hl' : ''}${s && L[k][m] < 0 ? ' v-bad' : ''}" data-v="${L[k][m].toFixed(2)}">${fmtB(L[k][m])}</td>`).join('')}<td class="n" data-v="${plSum(L, k, msY).toFixed(2)}"><b>${fmtB(plSum(L, k, msY))}</b></td></tr>`).join('')
-      + `<tr><td class="nw">อัตรากำไรขั้นต้น</td>${msY.map((m) => `<td class="n">${pct(L.income[m] ? L.gm[m] / L.income[m] : null)}</td>`).join('')}<td class="n"><b>${pct(plSum(L, 'income', msY) ? plSum(L, 'gm', msY) / plSum(L, 'income', msY) : null)}</b></td></tr>`;
-    const gmR = T('income') ? T('gm') / T('income') : null;
+      + `<tr><td class="nw">อัตรากำไรขั้นต้น</td>${msY.map((m) => `<td class="n">${pct(L.sales[m] ? L.gm[m] / L.sales[m] : null)}</td>`).join('')}<td class="n"><b>${pct(plSum(L, 'sales', msY) ? plSum(L, 'gm', msY) / plSum(L, 'sales', msY) : null)}</b></td></tr>`;
+    const gmR = T('sales') ? T('gm') / T('sales') : null;
     el.innerHTML = `
       <div class="kpis">
         ${kpi('รายได้รวม (Income)', mb(T('income')), 'ล้านบาท', perTxt + ' · ' + esc(A.name), [['รายได้ขายน้ำและค่าบริการ', mb(T('sales')), ''], ['รายได้อื่น', mb(T('other')), '']])}
-        ${kpi('อัตรากำไรขั้นต้น', gmR == null ? '–' : nf1.format(gmR * 100), '%', 'กำไรขั้นต้น = Income − ต้นทุนขาย', [['กำไรขั้นต้น', fmtP(T('gm')) + ' ล้านบาท', T('gm') < 0 ? 'v-bad' : '']], gmR < 0 ? 'warn' : '')}
+        ${kpi('อัตรากำไรขั้นต้น', gmR == null ? '–' : nf1.format(gmR * 100), '%', 'กำไรขั้นต้น ÷ รายได้จากการขาย · กำไรขั้นต้น = รายได้จากการขาย − ต้นทุนขาย (ไม่รวมรายได้อื่น)', [['กำไรขั้นต้น', fmtP(T('gm')) + ' ล้านบาท', T('gm') < 0 ? 'v-bad' : '']], gmR < 0 ? 'warn' : '')}
         ${kpi('EBITDA', fmtP(T('ebitda')), 'ล้านบาท', perTxt, [['ค่าใช้จ่ายขายและบริหาร', mb(T('sga')) + ' ล้านบาท', '']], T('ebitda') < 0 ? 'warn' : '')}
         ${kpi('กำไร(ขาดทุน)สุทธิ', fmtP(T('np')), 'ล้านบาท', perTxt, [['ค่าเสื่อม/ตัดจำหน่าย', mb(T('dep')) + ' ล้านบาท', ''], ['ดอกเบี้ย/ต้นทุนทางการเงิน', mb(T('int')) + ' ล้านบาท', '']], T('np') < 0 ? 'warn' : '')}
       </div>
@@ -884,7 +885,7 @@
       ['EBITDA', (m) => L.ebitda[m], 's'], ['ค่าเสื่อมราคา/ค่าตัดจำหน่าย', (m) => L.dep[m]], ['EBIT', (m) => L.ebit[m], 's'], ['ดอกเบี้ย/ต้นทุนทางการเงิน', (m) => L.int[m]], ['EBT', (m) => L.ebt[m], 's'], ['ภาษีเงินได้', (m) => L.tax[m]], ['กำไร(ขาดทุน)สุทธิ', (m) => L.np[m], 's'],
       ['อ้างอิง: ยอดออกบิล WMS (ก่อน VAT · ไม่รวมในงบ)', (m) => wmsOf(m, 'net'), 'r']];
     const rows = R.map(([l, f, t]) => {
-      if (t === 'p') { const p = (m) => (L.income[m] ? L.gm[m] / L.income[m] : null), tot = plSum(L, 'income', msY) ? plSum(L, 'gm', msY) / plSum(L, 'income', msY) : null;
+      if (t === 'p') { const p = (m) => (L.sales[m] ? L.gm[m] / L.sales[m] : null), tot = plSum(L, 'sales', msY) ? plSum(L, 'gm', msY) / plSum(L, 'sales', msY) : null;
         return `<tr><td class="nw sub">${l}</td>${msY.map((m) => `<td class="n">${pct(p(m))}</td>`).join('')}<td class="n"><b>${pct(tot)}</b></td></tr>`; }
       const vals = msY.map(f), tot = vals.some((v) => v == null) ? null : sum(vals, (v) => v);
       const fm = (v) => (t === 'u' ? int(v) : fmtB(v));
@@ -1344,7 +1345,7 @@
       if (up && up.d > 0) ins.push({ dir: 1, t: `กลุ่มที่รายได้เพิ่มมากที่สุด: ${up.name}`, v: `+${mb(up.d)} ล้านบาท (${pctTxt(chg(up.c, up.p))})`, e: `เทียบ ${spanP}`, l: ['#revenue', 'รายได้ตามกลุ่มลูกค้า'] });
       const md = moo.filter((o) => o.c - o.p < 0)[0];
       if (md) ins.push({ dir: -1, t: `พื้นที่ที่รายได้ค่าน้ำลดมากที่สุด: ${md.name}`, v: `−${baht(md.p - md.c)} บาท (${pctTxt(chg(md.c, md.p))})`, e: 'ใบแจ้งหนี้ค่าน้ำ · หมู่ตามทะเบียนปัจจุบัน', l: ['#usage', 'การใช้น้ำเทียบปีก่อน'] });
-      if (A0 && A0.v) ins.push({ dir: A1.v >= A0.v ? 1 : -1, t: `รายได้เฉลี่ยต่อบัญชี ${int(A1.v)} บาท/เดือน`, v: pctTxt(chg(A1.v, A0.v)), e: `บัญชีที่ออกบิลเฉลี่ย ${int(A1.avg)} บัญชี/เดือน (${pctTxt(chg(A1.avg, A0.avg))}) — ต่อบัญชีลดแม้จำนวนบัญชีเพิ่ม`, l: ['#customers', 'ลูกค้า'] });
+      if (A0 && A0.v) ins.push({ dir: A1.v >= A0.v ? 1 : -1, t: `รายได้เฉลี่ยต่อบัญชี ${int(A1.v)} บาท/เดือน`, v: pctTxt(chg(A1.v, A0.v)), e: `บัญชีที่ออกบิลเฉลี่ย ${int(A1.avg)} บัญชี/เดือน (${pctTxt(chg(A1.avg, A0.avg))})${A1.v < A0.v && A1.avg > A0.avg ? ' — ต่อบัญชีลดแม้จำนวนบัญชีเพิ่ม' : A1.v < A0.v && A1.avg <= A0.avg ? ' — ทั้งรายได้ต่อบัญชีและจำนวนบัญชีลดลง' : A1.v >= A0.v && A1.avg < A0.avg ? ' — ต่อบัญชีเพิ่มแม้จำนวนบัญชีลด' : ''}`, l: ['#customers', 'ลูกค้า'] });
     }
     el.innerHTML = `
       <div class="grid g4">
@@ -2146,7 +2147,8 @@
     const ytd = salesAgg(ytdFrom, to), ytdP = addM(ytdFrom, -12) >= S.months[0] ? salesAgg(addM(ytdFrom, -12), addM(to, -12)) : null;
     const per = `${mLabel(from)}${from !== to ? ' – ' + mLabel(to) : ''}`;
     const custActive = latestActive(to);
-    const ratio = cur.billWaterInclVat ? coll.water / cur.billWaterInclVat : null;
+    const billAllTy = salesAgg(from, to, { ignoreTy: true }).billWaterInclVat;  // รับชำระไม่แยกประเภทลูกค้า ตัวหารจึงต้องไม่กรองประเภทด้วย
+    const ratio = billAllTy ? coll.water / billAllTy : null;
     const cohort = cohortAgg(from, to);
 
     el.innerHTML = `
@@ -2163,7 +2165,7 @@
         ${kpi('ลูกหนี้ค่าน้ำคงค้าง', mb(ar.total), 'ล้านบาท', `เกินกำหนด ${mb(ar.overdue)} ล้านบาท (${pct(ar.total ? ar.overdue / ar.total : null)}) ณ ${dLabel(S.asof)}`, '', 'accent')}
       </div>
       <div class="grid g4" style="margin-top:16px">
-        ${kpi('สัดส่วนรับชำระต่อยอดแจ้งหนี้ (ค่าน้ำ)', pct(ratio), '', 'รับชำระค่าน้ำในช่วง ÷ ใบแจ้งหนี้ค่าน้ำในช่วง (รวม VAT) — ต่างรุ่นกัน ไม่ใช่อัตราเก็บเงิน')}
+        ${kpi('สัดส่วนรับชำระต่อยอดแจ้งหนี้ (ค่าน้ำ)', pct(ratio), '', 'รับชำระค่าน้ำในช่วง ÷ ใบแจ้งหนี้ค่าน้ำในช่วง (รวม VAT หักใบลดหนี้ ทุกประเภทลูกค้า) — ต่างรุ่นกัน ไม่ใช่อัตราเก็บเงิน')}
         ${kpi('อัตราเก็บเงินรายรุ่น (ใบแจ้งหนี้ระบบใหม่)', pct(cohort.billed ? cohort.paid / cohort.billed : null), '', cohort.billed ? `ใบแจ้งหนี้ออก ${cohort.mFrom ? mLabel(cohort.mFrom) + '–' + mLabel(cohort.mTo) : ''} ชำระแล้วถึง ${dLabel(S.asof)} · ตรงเวลา ${pct(cohort.ontime / cohort.billed)}` : 'มีข้อมูลตั้งแต่ มี.ค. 69 (ระบบใหม่)')}
         ${kpi('รายได้สะสมทั้งปี (YTD)', mb(ytd.net), 'ล้านบาท', `${mLabel(ytdFrom)} – ${mLabel(to)}${to === S.lastFull ? ` · ประมาณการทั้งปี ${mb(forecastYear().fc)} ล้านบาท` : ''}`, cmpPill(ytd.net, ytdP && ytdP.net, 'YTD เทียบปีก่อน', { na: naPartial || (!ytdP && 'ไม่มีข้อมูลปีก่อนครบ'), warn: monthsBetween(ytdFrom, to).some((m) => S.pwaMissing.includes(m)) ? 'มีเดือนที่ไม่มีรายได้ กปภ. (หน้าแล้ง/สัญญาสิ้นสุด)' : null }))}
         ${kpi('เป้ารายได้', 'ยังไม่กำหนดเป้า', '', 'ไม่มีข้อมูลเป้าในระบบ — จึงไม่แสดง % เทียบเป้า', '', 'target')}
@@ -2520,7 +2522,7 @@
       <div class="kpis">
         ${kpi('ยอดรับชำระตามใบเสร็จ', mb(coll.total), 'ล้านบาท', 'รวม VAT · ตามวันที่รับชำระ · ยังไม่ได้กระทบยอดกับบัญชีธนาคาร', [['ใบเสร็จ', int(coll.n) + ' ใบ', 'v-mute'], ['ค่าน้ำ', mb(coll.water) + ' ล้าน', 'v-mute']], 'accent')}
         ${kpi('ภาษีหัก ณ ที่จ่าย', baht(coll.wht), 'บาท', 'แยกจากยอดรับชำระ (ยอดในใบเสร็จไม่ได้หัก)', [['ช่วง', `${mLabel(from)} – ${mLabel(to)}`, 'v-mute']])}
-        ${kpi('รับชำระต่อยอดแจ้งหนี้ (ค่าน้ำ)', pct(ratioAll), '', `รับชำระค่าน้ำ ÷ ใบแจ้งหนี้ค่าน้ำ ในช่วงเดียวกัน (รวม VAT, ทุกประเภทลูกค้า) · คนละรุ่นเอกสาร จึงเกิน 100% ได้`, [['รับชำระค่าน้ำ', mb(coll.water) + ' ล้าน', 'v-mute'], ['แจ้งหนี้ค่าน้ำ', mb(sa.billWaterInclVat) + ' ล้าน', 'v-mute']])}
+        ${kpi('รับชำระต่อยอดแจ้งหนี้ (ค่าน้ำ)', pct(ratioAll), '', `รับชำระค่าน้ำ ÷ ใบแจ้งหนี้ค่าน้ำ ในช่วงเดียวกัน (รวม VAT หักใบลดหนี้แล้ว, ทุกประเภทลูกค้า) · คนละรุ่นเอกสาร จึงเกิน 100% ได้`, [['รับชำระค่าน้ำ', mb(coll.water) + ' ล้าน', 'v-mute'], ['แจ้งหนี้ค่าน้ำ', mb(sa.billWaterInclVat) + ' ล้าน', 'v-mute']])}
         ${kpi('ลูกหนี้ค่าน้ำเกินกำหนด', mb(ar.overdue), 'ล้านบาท', `ใบแจ้งหนี้ที่เลยวันครบกำหนดแล้วยังไม่ชำระ ณ ${dLabel(S.asof)} (รวม VAT)`, [['จากคงค้าง', `${mb(ar.total)} (${nf0.format(ar.total ? ar.overdue / ar.total * 100 : 0)}%)`, 'v-mute'], ['ใบค้าง / ลูกค้า', `${int(ar.n)} / ${int(S.d.debtors.n_overdue_cust)}`, 'v-mute']], 'bad')}
       </div>
       <div class="row">
@@ -2589,7 +2591,7 @@
     $('t-ar').innerHTML = table([
       { h: 'ช่วงอายุ', nw: 1, f: (r) => `<span class="sw" style="background:${r.g.color}"></span> ${r.g.name}` }, { h: 'ใบ', n: 1, f: (r) => int(r.n) }, { h: 'ยอด (บาท รวม VAT)', n: 1, f: (r) => baht(r.amt) },
       { h: 'สัดส่วน', n: 1, f: (r) => pct(ar.total ? r.amt / ar.total : null) }, { h: 'ในนี้จากระบบเดิม', n: 1, f: (r) => (r.leg ? `<span class="v-warn" style="font-weight:600">${baht(r.leg)}</span>` : baht(r.leg)), v: (r) => round2(r.leg) },
-    ], arRows, ['รวม', int(ar.n), baht(ar.total), '100.0%', baht(ar.legacy)]);
+    ], arRows, ['รวม', int(ar.n), baht(ar.total), '100.0%', baht(ar.legacy)]) + (ar.fee ? `<div class="small muted" style="margin-top:6px">ไม่รวมลูกหนี้งานขาย/บริการอื่นที่ยังไม่ชำระ ${baht(ar.fee)} บาท (ไม่มีวันครบกำหนด)</div>` : '');
     // แถบอายุลูกหนี้แยกสาขา (สเกลเดียวกัน)
     const arBrs = chartBranches((b) => ar.rows.some((r) => r.br === b));
     const brT = arBrs.map((b) => ({ b, parts: AGING.map((g) => ({ g, v: sum(ar.rows.filter((r) => brG(r.br) === b && r.bk === g.k), (r) => r.amt) })) })).map((x) => ({ ...x, t: sum(x.parts, (p) => p.v) }));
@@ -2855,7 +2857,7 @@
     const coll = collAgg(lf.slice(0, 4) + '-01', lf);
     const qa = [
       ['เติบโตหรือไม่', y0 ? `รายได้ ม.ค.–${mLabel(lf)} ${pctTxt(chg(y1.net, y0.net))} แต่ถ้าไม่นับ กปภ. ${pctTxt(chg(e1, e0))} — ธุรกิจหลักยังโต ปัญหาคือรายได้ขายส่งที่หายไป` : '–', y0 && y1.net < y0.net ? 'warn' : 'good'],
-      ['เก็บเงินได้หรือไม่', `รับชำระค่าน้ำ ${pct(y1.billWaterInclVat ? coll.water / y1.billWaterInclVat : null)} ของยอดแจ้งหนี้ · ค้างเกินกำหนด ${mb(ar.overdue)} ล้านบาท (${pct(ar.total ? ar.overdue / ar.total : null)} ของลูกหนี้)`, ar.overdue / Math.max(1, ar.total) > 0.5 ? 'bad' : 'warn'],
+      ['เก็บเงินได้หรือไม่', `รับชำระค่าน้ำ ${pct((() => { const b = salesAgg(lf.slice(0, 4) + '-01', lf, { ignoreTy: true }).billWaterInclVat; return b ? coll.water / b : null; })())} ของยอดแจ้งหนี้ · ค้างเกินกำหนด ${mb(ar.overdue)} ล้านบาท (${pct(ar.total ? ar.overdue / ar.total : null)} ของลูกหนี้)`, ar.overdue / Math.max(1, ar.total) > 0.5 ? 'bad' : 'warn'],
       ['ทั้งปีจะจบที่เท่าไร', `ประมาณการปี ${Number(fc.y) + 543} ≈ ${mb(fc.fc)} ล้านบาท${fc.prev ? ` (ปีก่อน ${mb(fc.prev)} · ${pctTxt(chg(fc.fc, fc.prev))})` : ''} — ${fc.method}`, fc.prev && fc.fc < fc.prev ? 'warn' : 'good'],
       ['ลูกค้าใหม่เข้าระบบทันไหม', P ? `คำร้องติดตั้งค้าง ${int(P.nOpen)} ราย (เกิน 60 วัน ${int(P.over60)}) · ติดตั้งได้ ~${nf1.format(P.perMonth)} ราย/เดือน` : 'ไม่มีข้อมูลคำร้อง', P && P.over60 > 20 ? 'warn' : 'good'],
     ];
@@ -3006,7 +3008,7 @@
       ['ลูกค้า T2 และ T2.1', `T2 รายได้ต่อรายลดลง — แนวทาง: ตรวจการจัดประเภท (รายที่ใช้น้ำสูงควรเป็น T3) และสิทธิ์น้ำฟรี · T2.1 ตำรวจภูธรภาค 8 ราคา ${fmtPU(pu(A('T2.1', Y1)))} บาท/ลบ.ม. ต่ำกว่า T2 (${fmtPU(pu(T2))}) อาจทบทวนเงื่อนไขอัตรา`],
     ];
     // ป้ายผลกระทบ (สีเขียว ชิดขวา) ของข้อเสนอแนะแต่ละข้อ — คำนวณจากตัวเลขชุดเดียวกับข้อความ
-    const recImp = [`+${mb(10000 * (pu(T3) || 0) * 12)} ล้าน/ปี`, `+${mb(HT.units / months * 12)} ล้าน/ปี ต่อ 1 บาท`, `${pct(t1 ? T3.net / t1 : null)} ของรายได้`, `${mb(AOT.net)} ล้าน/ปี`, 'ทบทวนอัตรา'];
+    const recImp = [`+${mb(10000 * (pu(T3) || 0) * 12)} ล้าน/ปี`, `+${mb(HT.units / months * 12)} ล้าน/ปี ต่อ 1 บาท`, `${pct(t1 ? T3.net / t1 : null)} ของรายได้`, `${mb(AOT.net / months * 12)} ล้าน/ปี`, 'ทบทวนอัตรา'];  // ทอท.: ปรับยอดช่วงที่เลือกเป็นรายปี (แก้ 12/12/69)
 
     setScope(`${per} เทียบ ${perPrev} · ไม่รวม VAT`);
     const nameS = (n) => n.replace(' อัตราก้าวหน้า', '').replace(' (ท่าอากาศยานภูเก็ต)', '').replace(' (ขายส่ง)', '').replace(' ตำรวจภูธรภาค 8', ' ตำรวจ');
