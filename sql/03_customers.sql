@@ -1,7 +1,7 @@
 -- สาขา (11/12/69): ใบแจ้งหนี้/ใบลดหนี้/ใบแจ้งหนี้งานขาย ใช้สาขาในทะเบียนผู้ใช้น้ำก่อน (เฉพาะไม้ขาว/สาคู) ถ้าไม่มีจึงใช้สาขาในเอกสาร (บิลเก่าของทะเบียนที่ย้ายสาขาใน WMS ยังเก็บสาขาเดิมไว้ เช่น 4 รายไม้ขาว หมู่ 6 ที่เคยลงสาขาสาคู)
 -- 03_customers : ลูกค้าที่มีบิลค่าน้ำในเดือน, ลูกค้าเริ่มมีบิลครั้งแรก (ลูกค้าใหม่ตามการเรียกเก็บ), สถานะทะเบียนปัจจุบัน
 -- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
--- ใบลดหนี้ ทอท. CN2608210003/CN2608210004 ถูกยกเลิกใน WMS 12/11/69 (รอบัญชียืนยัน) → ใช้สถานะก่อนยกเลิก (นับเป็นใบลดหนี้ที่ใช้งาน) ตามที่คุณวิชาญตัดสิน 21/11/69
+-- ทอท. (22/12/69): ใบลดหนี้ CN2608210001–0004 สถานะยกเลิกใน WMS → ไม่นับ (บิลใบแรก มิ.ย./ก.ค. คงอยู่) · ยอดตามวันที่ออกเอกสารปรับในไฟล์ยอดขาย/ปริมาณด้วยแถวติดลบ (ดู 01_sales_cube)
 with cw as (select c.id, c.branch_id, c.status, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty from vw_dash_customer_waters c left join customer_water_types t on t.id = case when c.id = 1363 then 11 else c.type_id end),
 -- ใบแรก = ใบแจ้งหนี้ค่าน้ำใบแรก · ไม่นับทะเบียนที่ไม่เคยมีหน่วยน้ำเลยและไม่ได้อยู่ในสถานะใช้งาน
 -- (เช่นทะเบียนเก่าที่ออกบิลหน่วย 0 ครั้งเดียวแล้วงดจ่ายน้ำ) · ลูกค้าที่ติดตั้งแล้วแต่ยังไม่ใช้น้ำ (บิลหน่วย 0 + ใช้งาน) ยังนับเป็นลูกค้าใหม่
@@ -21,7 +21,7 @@ newreg as (select to_char(c.created_at, 'YYYY-MM') m, count(*) n from vw_dash_cu
 -- ไม่นับใบแจ้งหนี้ที่ถูกลดหนี้เต็มจำนวน (เหมือน sales_cube)
 ninv as (select distinct on (i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit) i.*
   from record_invoices i join firstbill fb on fb.customer_water_id = i.customer_water_id
-  where i.status <> 'cancelled' and not exists (select 1 from vw_dash_credit_notes zr where zr.record_invoice_id = i.id and (coalesce(zr.status, '') <> 'cancelled' or zr.credit_note_number in ('CN2608210003', 'CN2608210004')) and zr.total >= i.total - 0.01)
+  where i.status <> 'cancelled' and not exists (select 1 from vw_dash_credit_notes zr where zr.record_invoice_id = i.id and coalesce(zr.status, '') <> 'cancelled' and zr.total >= i.total - 0.01)
     and fb.d1 between $1::date and $2::date and i.issue_date between $1::date and $2::date
   order by i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit, i.id),
 nu as (

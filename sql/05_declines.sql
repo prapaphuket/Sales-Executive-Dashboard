@@ -1,13 +1,13 @@
 -- 05_declines : ลูกค้าที่ยอดขายลดลงมาก — 3 เดือนล่าสุดที่ครบเดือน เทียบช่วงเดียวกันปีก่อน
 -- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
 -- เกณฑ์: ปีก่อน >= 15,000 บาท (เฉลี่ย 5,000 บาท/เดือน) และลดลงอย่างน้อย 30% ; เรียงตามบาทที่ลดลง 20 อันดับ
--- ใบลดหนี้ ทอท. CN2608210003/CN2608210004 ถูกยกเลิกใน WMS 12/11/69 (รอบัญชียืนยัน) → ใช้สถานะก่อนยกเลิก (นับเป็นใบลดหนี้ที่ใช้งาน) ตามที่คุณวิชาญตัดสิน 21/11/69
+-- ทอท. (22/12/69): ใบลดหนี้ CN2608210001 (BL2607020002 มิ.ย.) และ CN2608210002 (BL2607310219 ก.ค.) มีผลใน TRCloud แต่ WMS สถานะยกเลิก (รอฝ่ายบัญชี) → นับตามวันที่ออกเอกสาร: บิลใบแรกอยู่ มิ.ย./ก.ค. และใส่แถวติดลบของบิลใบแรกที่วันที่ใบลดหนี้ 21/8/69 (หน่วยและเงิน) · ใบลดหนี้ที่ยกเลิกอื่นไม่นับ
 with big as (select unnest(array[4, 2438, 1363]) cw),
 p as (select date_trunc('month', $2::date)::date - interval '3 months' a1, date_trunc('month', $2::date)::date - interval '1 day' a2,
              date_trunc('month', $2::date)::date - interval '15 months' b1, date_trunc('month', $2::date)::date - interval '12 months' - interval '1 day' b2),
 inv as (
   select distinct on (i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit) i.*
-  from record_invoices i, p where i.status <> 'cancelled' and not exists (select 1 from vw_dash_credit_notes zr where zr.record_invoice_id = i.id and (coalesce(zr.status, '') <> 'cancelled' or zr.credit_note_number in ('CN2608210003', 'CN2608210004')) and zr.total >= i.total - 0.01) and (i.issue_date between p.a1 and p.a2 or i.issue_date between p.b1 and p.b2)
+  from (select * from record_invoices union all select (jsonb_populate_record(null::record_invoices, to_jsonb(r) || jsonb_build_object('id', -r.id, 'invoice_number', n.credit_note_number, 'issue_date', n.issue_date, 'water_unit', -r.water_unit, 'sum', -r.sum, 'sum_service', -r.sum_service, 'vat', -r.vat, 'total', -r.total))).* from record_invoices r join vw_dash_credit_notes n on n.record_invoice_id = r.id where n.credit_note_number in ('CN2608210001', 'CN2608210002')) i, p where i.status <> 'cancelled' and not exists (select 1 from vw_dash_credit_notes zr where zr.record_invoice_id = i.id and coalesce(zr.status, '') <> 'cancelled' and zr.total >= i.total - 0.01) and (i.issue_date between p.a1 and p.a2 or i.issue_date between p.b1 and p.b2)
   order by i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit, i.id),
 s as (
   select i.customer_water_id cw, i.issue_date d, i.sum + i.sum_service - case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0
@@ -18,7 +18,7 @@ s as (
     and (f.bill_date between p.a1 and p.a2 or f.bill_date between p.b1 and p.b2)
   union all
   select n.customer_water_id, n.issue_date, -(n.total * (n.sum + n.sum_service) / nullif(n.sum + n.sum_service + n.vat, 0)), null from vw_dash_credit_notes n, p
-  where (coalesce(n.status, '') <> 'cancelled' or n.credit_note_number in ('CN2608210003', 'CN2608210004')) and not exists (select 1 from record_invoices zi where zi.id = n.record_invoice_id and n.total >= zi.total - 0.01) and (n.issue_date between p.a1 and p.a2 or n.issue_date between p.b1 and p.b2)),
+  where coalesce(n.status, '') <> 'cancelled' and not exists (select 1 from record_invoices zi where zi.id = n.record_invoice_id and n.total >= zi.total - 0.01) and (n.issue_date between p.a1 and p.a2 or n.issue_date between p.b1 and p.b2)),
 agg as (select s.cw, coalesce(sum(net) filter (where d >= p.a1), 0) cur, coalesce(sum(net) filter (where d <= p.b2), 0) prev,
                coalesce(sum(units) filter (where d >= p.a1), 0) ucur, coalesce(sum(units) filter (where d <= p.b2), 0) uprev from s, p group by s.cw),
 -- ชื่อ: ใบแจ้งหนี้ล่าสุด → ถ้ายังไม่เคยมีบิลใช้ชื่อในทะเบียน customer_waters.name (อ่านเฉพาะ id, name)

@@ -1,3 +1,4 @@
+-- ทอท. (22/12/69): ใบลดหนี้ CN2608210001–0004 สถานะยกเลิกใน WMS → ไม่นับ (รอฝ่ายบัญชี) · ลูกหนี้ ทอท. จึงยังรวมบิลออกใหม่ BL2608210001/BL2608210003 (1,551,900 บาท) ตามสถานะใน WMS
 -- สาขา (11/12/69): ใบแจ้งหนี้/ใบลดหนี้/ใบแจ้งหนี้งานขาย ใช้สาขาในทะเบียนผู้ใช้น้ำก่อน (เฉพาะไม้ขาว/สาคู) ถ้าไม่มีจึงใช้สาขาในเอกสาร (บิลเก่าของทะเบียนที่ย้ายสาขาใน WMS ยังเก็บสาขาเดิมไว้ เช่น 4 รายไม้ขาว หมู่ 6 ที่เคยลงสาขาสาคู)
 -- สาขาของ BL งานขายที่ไม่ผูกสาขาใน WMS (คุณวิชาญยืนยัน 21/11/69): BL2611040002 = สาคู (1) · BL2605230004, BL2606100002 = ไม้ขาว (2)
 -- T2.3M5 = หอถัง ม.5 ท่าเรือ (AR00C-03022) แยกจาก T2.3 ตามที่ฝ่ายกลยุทธ์ขอ 9/12/69 · บิลหอถังระบบเดิม (ก่อน มี.ค. 69 ใต้ทะเบียน 1363) แยกรายหอไม่ได้ ยังอยู่ใน T2.3
@@ -14,7 +15,7 @@ a as (
         where i.status = 'pending' and i.issue_date <= $2::date order by i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit, i.id) i
   left join cw on cw.id = i.customer_water_id
   left join lateral (select sum(n.total) amt from vw_dash_credit_notes n where n.record_invoice_id = i.id and n.issue_date <= $2::date
-                       and (coalesce(n.status, '') <> 'cancelled' or n.credit_note_number in ('CN2608210003', 'CN2608210004'))) cn on true
+                       and coalesce(n.status, '') <> 'cancelled') cn on true
   where i.total - coalesce(cn.amt, 0) > 0.01 and not exists (select 1 from bill_invoice_fees zf join bill_fees zb on zb.id = zf.bill_fee_id where regexp_replace(zf.invoice_number, '-\d+$', '') = i.invoice_number and zf.customer_water_id = i.customer_water_id and zf.status = 'active' and zb.status = 'active')
   union all
   select coalesce((select cwb.branch_id from customer_waters cwb join branches bb on bb.id = cwb.branch_id where cwb.id = f.customer_water_id and bb.name in ('ไม้ขาว', 'สาคู')), f.branch_id, case f.invoice_number when 'BL2611040002' then 1 when 'BL2605230004' then 2 when 'BL2606100002' then 2 end), coalesce(cw.ty, '?'), 'fee', 9, f.total::numeric, f.bill_date < date '2026-03-01'
