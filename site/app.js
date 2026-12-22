@@ -1239,7 +1239,7 @@
     { k: 'fin', t: 'การเงิน', pages: [['finance', 'ผลประกอบการและบัญชี'], ['collections', 'การจัดเก็บและลูกหนี้']] },
     { k: 'proj', t: 'โครงการ', pages: [['projects', 'โครงการ (ClickUp)']] },
     { k: 'strat', t: 'กลยุทธ์', pages: [['growth', 'ภาพรวมการเติบโต'], ['usage', 'การใช้น้ำเทียบปีก่อน']] },
-    { k: 'ops', t: 'ปฏิบัติการ', pages: [['meter', 'จดมาตรและออกบิล'], ['maint', 'ซ่อมบำรุง'], ['pipemap', 'แผนที่แนวท่อ'], ['hydro', 'คำนวณแรงดันท่อ']] },
+    { k: 'ops', t: 'ปฏิบัติการ', pages: [['meter', 'จดมาตรและออกบิล'], ['maint', 'ซ่อมบำรุง'], ['pipemap', 'แผนที่แนวท่อ']] },
     { k: 'data', t: 'สถานะข้อมูล', pages: [['datasrc', 'แหล่งข้อมูลและ KPI']] },
   ];
   const PAGE_GROUP = Object.fromEntries(GROUPS.flatMap((g) => g.pages.map(([p]) => [p, g])));
@@ -1479,9 +1479,11 @@
             <label class="pm-f">หมู่<select id="pm-moo"></select></label>
           </div>
           <button type="button" class="btn ghost pm-byrun" id="pm-byrun">ผู้ใช้น้ำตามตัวกรอง แยกตามแนวท่อ</button>
+          <button type="button" class="btn ghost pm-byrun" id="pm-orph">มาตรที่ยังไม่มีท่อในแผนที่ (เกิน 50 ม.)</button>
           <fieldset class="pm-layers"><legend>ชั้นข้อมูล</legend>
             <label><input type="checkbox" id="pm-l-lines"> เส้นท่อ</label>
             <label><input type="checkbox" id="pm-l-meters"> มาตรน้ำผู้ใช้น้ำ</label>
+            <label title="มาตรที่ห่างจากเส้นท่อในไฟล์ Google Earth เกิน 50 ม. — มักเป็นจุดที่ยังไม่ได้วาดท่อ"><input type="checkbox" id="pm-l-orph"> <span class="pm-orph-ico" aria-hidden="true"></span>มาตรไม่มีท่อใกล้ (เกิน 50 ม.) <span class="muted" id="pm-orph-n"></span></label>
             ${Object.entries(PK).filter(([k]) => cnt(k)).map(([k, [t]]) => `<label><input type="checkbox" data-pk="${k}"> <span class="pm-ico-l">${pkSvg(k, 13)}</span>${esc(t)} <span class="muted">${int(cnt(k))}</span></label>`).join('')}
           </fieldset>
           <div class="pm-legend"><b>สีมาตรน้ำตามประเภท</b>${tyList.map((t) => `<span><i class="pm-dot" style="background:${MTY[t] || '#cbd5e1'}"></i>${esc(TY_NAME[t] || t)}</span>`).join('')}
@@ -1524,6 +1526,7 @@
           .bindPopup(`<b>${esc(t)}</b><br>${esc(k === 'pipe' ? pipeLabel(p.label) : p.label)}${p.area ? '<br>พื้นที่: ' + esc(p.area) : ''}`)));
       });
       const gM = L.featureGroup().addTo(map);
+      const gO = L.featureGroup();   // มาตรไม่มีท่อใกล้ (ดูส่วน "มาตรไม่มีท่อใกล้" ด้านล่าง)
       const mk = new Map();
       const pipeOf = (m) => { const nl = nearOf.get(m); if (!nl) return '<br><span class="muted">ไม่มีเส้นท่อในระยะ 200 ม.</span>'; const r = lineIdx.run(nl.li); return `<br>ท่อใกล้สุด: <b>แนว ${r.id}</b>${runLab(r) ? ' (' + esc(runLab(r)) + ')' : ''} · ห่าง ${nf0.format(nl.d)} ม.`; };
       const meterPopup = (m) => `<b>${esc(m.reg)}</b>${m.name ? '<br>' + esc(m.name) : ''}${pipeOf(m)}<br>${esc(TY_NAME[m.ty] || m.ty)}<br>ต.${esc(m.br || '–')} · ${esc(mooTxt(m.br, m.moo))}` +
@@ -1539,6 +1542,7 @@
         const sel = meters.filter((m) => (!st.ty || m.ty === st.ty) && (!st.br || m.br === st.br) && (!st.moo || m.br + '|' + m.moo === st.moo));
         sel.forEach((m) => { const c = L.circleMarker([m.lat, m.lng], { radius: 4.5, color: '#0b1220', weight: 1, fillColor: MTY[m.ty] || '#cbd5e1', fillOpacity: 0.95, renderer: rend }).bindPopup(() => meterPopup(m)).bindTooltip(esc(m.reg) + (m.name ? ' · ' + esc(m.name) : ''), { direction: 'top', offset: [0, -4] }); mk.set(m.reg.toUpperCase(), c); gM.addLayer(c); });
         $('pm-nm').textContent = int(sel.length);
+        drawOrph();
         if (inf.li != null) lineInfo();
         return sel;
       };
@@ -1551,6 +1555,7 @@
         [[gLines, st.lines]].forEach(([g, on]) => (on ? g.addTo(map) : map.removeLayer(g)));
         Object.keys(gK).forEach((k) => (st.kinds[k] ? gK[k].addTo(map) : map.removeLayer(gK[k])));
         st.meters ? gM.addTo(map) : map.removeLayer(gM);
+        st.orph ? gO.addTo(map) : map.removeLayer(gO);
       };
       // ควบคุม
       $('pm-ty').value = st.ty; $('pm-br').value = st.br; fillMooSel();
@@ -1558,6 +1563,8 @@
       el.querySelectorAll('[data-pk]').forEach((c) => { c.checked = !!st.kinds[c.dataset.pk]; c.addEventListener('change', () => { st.kinds[c.dataset.pk] = c.checked; sync(); }); });
       $('pm-l-lines').addEventListener('change', (e) => { st.lines = e.target.checked; sync(); });
       $('pm-l-meters').addEventListener('change', (e) => { st.meters = e.target.checked; sync(); });
+      $('pm-l-orph').checked = !!st.orph;
+      $('pm-l-orph').addEventListener('change', (e) => { st.orph = e.target.checked; sync(); });
       $('pm-ty').addEventListener('change', (e) => { st.ty = e.target.value; fit(drawMeters()); });
       $('pm-br').addEventListener('change', (e) => { st.br = e.target.value; fillMooSel(); fit(drawMeters()); });
       $('pm-moo').addEventListener('change', (e) => { st.moo = e.target.value; fit(drawMeters()); });
@@ -1583,8 +1590,8 @@
       const ms = { on: false, pts: [], legs: [], lay: L.layerGroup().addTo(map) };
       const mBox = $('pm-meas'), mBtn = $('pm-ms');
       const pin = (ll, t) => L.marker(ll, { icon: L.divIcon({ className: 'pm-pin', html: `<span>${t}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false, interactive: false });
-      const mReset = () => { ms.hy = null; ms.pts = []; ms.legs = []; ms.lay.clearLayers(); };
-      const mShow = (html) => { mBox.hidden = false; mBox.innerHTML = html + `<div class="pm-meas-act">${ms.pts.length > 1 ? '<button type="button" class="linkbtn" data-mx="undo">ย้อนจุดล่าสุด</button>' : ''}${ms.hy ? '<button type="button" class="linkbtn" data-mx="hydro">ส่งไปคำนวณแรงดัน</button>' : ''}<button type="button" class="linkbtn" data-mx="again">วัดใหม่</button><button type="button" class="linkbtn" data-mx="close">ปิด</button></div>`; };
+      const mReset = () => { ms.pts = []; ms.legs = []; ms.lay.clearLayers(); };
+      const mShow = (html) => { mBox.hidden = false; mBox.innerHTML = html + `<div class="pm-meas-act">${ms.pts.length > 1 ? '<button type="button" class="linkbtn" data-mx="undo">ย้อนจุดล่าสุด</button>' : ''}<button type="button" class="linkbtn" data-mx="again">วัดใหม่</button><button type="button" class="linkbtn" data-mx="close">ปิด</button></div>`; };
       let pgOff = null;   // ตั้งค่าในส่วน "เลือกพื้นที่" ด้านล่าง: ปิดโหมดเลือกพื้นที่เมื่อเริ่มวัดระยะ
       const mSet = (on) => {
         if (on && pgOff) pgOff();
@@ -1607,20 +1614,6 @@
         near.sort((x, y) => x.at - y.at);
         const seq = near.filter((x, i) => !i || x.t !== near[i - 1].t).map((x) => x.t);
         const name = `${LETTER(0)} → ${LETTER(ms.pts.length - 1)}`;
-        // แยกเส้นทางเป็นช่วงตามแนวท่อ (สีเดียวกันที่ต่อกัน) เพื่อส่งไปหน้าคำนวณแรงดัน
-        ms.hy = null;
-        if (!broken.length && path.length > 1 && len > 20) {
-          const sg = [];
-          for (let i = 1; i < path.length; i++) {
-            const [a1, b1] = path[i - 1], [a2, b2] = path[i], d = net.dist(a1, b1, a2, b2); if (!d) continue;
-            const h = lineIdx.nearLine((a1 + a2) / 2, (b1 + b2) / 2, 8), r = h ? lineIdx.run(h.li) : null, id = r ? r.id : 0;
-            const t = sg[sg.length - 1]; if (t && t.id === id) t.len += d; else sg.push({ id, len: d, lab: r ? runLab(r).split(', ')[0] : '' });
-          }
-          const mg = []; sg.forEach((x) => { const t = mg[mg.length - 1]; if (x.len < 20 && t) t.len += x.len; else if (t && t.id === x.id) t.len += x.len; else mg.push({ ...x }); });
-          if (mg.length > 1 && mg[0].len < 20) { mg[1].len += mg[0].len; mg.shift(); }
-          const code = (v) => v.split(' · ')[0].trim().split(' ').pop();
-          ms.hy = { name: `${$('pm-from').value && $('pm-to').value ? code($('pm-from').value) + ' → ' + code($('pm-to').value) : 'เส้นทาง ' + name}`, segs: mg.map((x) => ({ name: x.id ? `แนว ${x.id}${x.lab ? ' · ' + x.lab : ''}` : 'ช่วงเชื่อม', len: x.len, lab: x.lab })) };
-        }
         mShow((broken.length ? `<b>ช่วง ${broken.map((r) => r.name).join(', ')} ไม่พบแนวท่อที่ต่อถึงกัน</b><br><span class="pm-warn">ในไฟล์ Google Earth เส้นท่อช่วงนี้ไม่ต่อกัน (อาจวาดเว้นช่วงไว้) ระยะด้านล่างจึงไม่รวมช่วงนี้</span><br>` : '') +
           `<b>ระยะตามแนวท่อ ${name}: ${nf0.format(len)} ม.</b> <span class="muted">(${nf2.format(len / 1000)} กม.)</span>` +
           (ms.legs.length > 1 ? `<br><span class="muted">${ms.legs.map((r) => `${r.name} ${r.path ? nf0.format(r.len) + ' ม.' : 'ไม่ต่อกัน'}`).join(' · ')}</span>` : '') +
@@ -1634,8 +1627,7 @@
       mBox.addEventListener('click', (e) => {
         const b = e.target.closest('[data-mx]'); if (!b) return;
         if (b.dataset.mx === 'close') mSet(false);
-        else if (b.dataset.mx === 'hydro') { S.hyRoute = ms.hy; location.hash = '#hydro'; }
-        else if (b.dataset.mx === 'undo') { ms.pts.pop(); ms.legs.pop(); ms.hy = null; mDraw(); }
+        else if (b.dataset.mx === 'undo') { ms.pts.pop(); ms.legs.pop(); mDraw(); }
         else mSet(true);
       });
       const onPick = (ll) => {
@@ -1683,7 +1675,36 @@
       const nearOf = new Map(meters.map((m, j) => [m, lineIdx.near[j]]));
       pts.filter((p) => p.k === 'pipe').forEach((p) => { const h = lineIdx.nearLine(p.lat, p.lng, 15); if (!h) return; const r = lineIdx.run(h.li); const t = pipeLabel(p.label); (r.labs || (r.labs = {}))[t] = (r.labs[t] || 0) + 1; });
       const runLab = (r) => (r && r.labs ? Object.entries(r.labs).sort((a, b) => b[1] - a[1]).map(([t]) => t).join(', ') : '');
-      const inf = { li: null, mode: 'run', buf: 50, lay: L.layerGroup().addTo(map) };
+      // ----- มาตรไม่มีท่อใกล้ (วิศวกรรมแจ้ง 21/12/69: เส้นท่อในไฟล์บางเส้นวาดไปไม่ถึงบ้าน ทำให้นับผู้ใช้น้ำตามแนวไม่ครบ) -----
+      // orphan = มาตรที่เส้นท่อใกล้ที่สุดในไฟล์ห่างเกิน ORPH ม. → ไม่ถูกนับเข้าแนวใดเลย · ใช้หาจุดที่ต้องวาดท่อเพิ่มใน Google Earth
+      const ORPH = 50, ORPH_NEAR = 300;   // ORPH_NEAR = ระยะจากแนวที่เลือกที่ถือว่า "อยู่ใกล้แนว"
+      const orphD = (m) => { const nl = nearOf.get(m); return nl ? nl.d : null; };
+      const isOrph = (m) => { const d = orphD(m); return d == null || d > ORPH; };
+      const drawOrph = () => {
+        gO.clearLayers();
+        const sel = filtered().filter(isOrph);
+        sel.forEach((m) => L.circleMarker([m.lat, m.lng], { radius: 9, color: '#ef4444', weight: 2.5, dashArray: '3 3', fill: false, renderer: rend })
+          .bindTooltip(`${esc(m.reg)} · ${esc(mooTxt(m.br, m.moo))} · ${orphD(m) == null ? 'ไม่มีท่อในระยะ 200 ม.' : 'ห่างท่อ ' + nf0.format(orphD(m)) + ' ม.'}`, { direction: 'top' })
+          .bindPopup(() => meterPopup(m)).addTo(gO));
+        $('pm-orph-n').textContent = int(sel.length);
+        return sel;
+      };
+      const orphCols = [
+        { h: 'ทะเบียน', nw: 1, k: 'reg' }, { h: 'ชื่อ', cls: 'name', f: (r) => esc(r.name || '–'), v: (r) => r.name || '' }, { h: 'ประเภท', nw: 1, f: (r) => esc(TY_NAME[r.ty] || r.ty), v: (r) => r.ty },
+        { h: 'ตำบล', nw: 1, f: (r) => esc(r.br || '–'), v: (r) => r.br || '' }, { h: 'หมู่', nw: 1, f: (r) => esc(mooTxt(r.br, r.moo)), v: (r) => mooTxt(r.br, r.moo) },
+        { h: 'ห่างจากท่อที่ใกล้ที่สุด (ม.)', n: 1, f: (r) => (orphD(r) == null ? 'เกิน 200' : nf0.format(orphD(r))), v: (r) => (orphD(r) == null ? '>200' : Math.round(orphD(r))) },
+        { h: 'แนวท่อที่ใกล้ที่สุด', nw: 1, f: (r) => { const nl = nearOf.get(r); return nl ? 'แนว ' + lineIdx.run(nl.li).id : '–'; }, v: (r) => { const nl = nearOf.get(r); return nl ? lineIdx.run(nl.li).id : ''; } },
+        { h: 'ลบ.ม./เดือน (เฉลี่ย 3 บิล)', n: 1, f: (r) => (r.u3 == null ? '–' : nf1.format(r.u3)), v: (r) => (r.u3 == null ? '' : r.u3) },
+      ];
+      const orphCsv = (rows, title) => {
+        const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        const out = [[q(title + ' – HEA'), q(scopeTxt()), q('ข้อมูล ณ ' + (S.asof || '')), q('เกณฑ์: เส้นท่อในไฟล์ Google Earth ห่างเกิน ' + ORPH + ' ม.')].join(','), '',
+          orphCols.map((c) => q(c.h)).concat([q('lat'), q('lng')]).join(','), ...rows.map((r) => orphCols.map((c) => q(c.v ? c.v(r) : r[c.k])).concat([r.lat, r.lng]).join(','))];
+        const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `HEA_มาตรไม่มีท่อใกล้_${rows.length}ราย_${S.asof || ''}.csv`; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+      const inf = { li: null, mode: 'run', buf: 50, ext: false, lay: L.layerGroup().addTo(map) };
       const iBox = $('pm-info');
       const lineInfo = () => {
         if (inf.li == null) { iBox.hidden = true; inf.lay.clearLayers(); return; }
@@ -1691,17 +1712,24 @@
         const inSet = new Set(set);
         const len = sum(set, (i) => polyLen(lines[i][2]));
         const cust = filtered().map((m) => ({ m, nl: nearOf.get(m) })).filter((x) => x.nl && inSet.has(x.nl.li) && x.nl.d <= inf.buf)
-          .map((x) => ({ ...x.m, d: x.nl.d })).sort((a, b) => a.ty.localeCompare(b.ty) || a.reg.localeCompare(b.reg));
+          .map((x) => ({ ...x.m, d: x.nl.d }));
+        // มาตรใกล้แนวนี้ที่ไม่ถูกนับ: ไม่มีท่อเส้นใดในรัศมี แต่ห่างแนวนี้ไม่เกิน ORPH_NEAR — มักเป็นช่วงที่ท่อในไฟล์วาดไปไม่ถึง
+        const ext = [];
+        // นับเข้าแนวที่ใกล้ที่สุดแนวเดียว (ไม่ซ้ำกับแนวอื่น): ท่อใกล้สุดใน 200 ม. อยู่ในแนวนี้ หรือไม่มีท่อใน 200 ม. แต่แนวนี้ใกล้สุดใน ORPH_NEAR
+        filtered().forEach((m) => { const nl = nearOf.get(m); if (nl && nl.d <= inf.buf) return; const h = nl || lineIdx.nearLine(m.lat, m.lng, ORPH_NEAR); if (h && inSet.has(h.li) && h.d <= ORPH_NEAR) ext.push({ ...m, d: h.d, ext: 1 }); });
+        if (inf.ext) cust.push(...ext);
+        cust.sort((a, b) => a.ty.localeCompare(b.ty) || a.reg.localeCompare(b.reg));
         // ป้ายขนาดท่อใกล้แนวนี้ (ไม่เกิน 15 ม.)
         const labs = {}; pts.filter((p) => p.k === 'pipe').forEach((p) => { const h = lineIdx.nearLine(p.lat, p.lng, 15); if (h && inSet.has(h.li)) { const t = pipeLabel(p.label); labs[t] = (labs[t] || 0) + 1; } });
         const labTxt = Object.entries(labs).sort((a, b) => b[1] - a[1]).map(([t]) => t);
         inf.lay.clearLayers();
         set.forEach((i) => { L.polyline(lines[i][2], { color: '#111827', weight: lines[i][1] + 9, opacity: 0.5, interactive: false, renderer: rend }).addTo(inf.lay); L.polyline(lines[i][2], { color: '#fb923c', weight: lines[i][1] + 4, opacity: 0.95, interactive: false, renderer: rend }).addTo(inf.lay); });
-        cust.forEach((c) => L.circleMarker([c.lat, c.lng], { radius: 8, color: '#fb923c', weight: 2.5, fill: false, interactive: false, renderer: rend }).addTo(inf.lay));
+        cust.forEach((c) => { if (!c.ext) L.circleMarker([c.lat, c.lng], { radius: 8, color: '#fb923c', weight: 2.5, fill: false, interactive: false, renderer: rend }).addTo(inf.lay); });
+        ext.forEach((c) => L.circleMarker([c.lat, c.lng], { radius: 9, color: '#ef4444', weight: 2.5, dashArray: '3 3', fill: false, interactive: false, renderer: rend }).addTo(inf.lay));
         const byTy = {}; cust.forEach((c) => { const x = byTy[c.ty] || (byTy[c.ty] = { n: 0, u3: 0, net: 0 }); x.n++; x.u3 += c.u3 || 0; x.net += c.net || 0; });
         const tyRows = Object.entries(byTy).sort((a, b) => b[1].n - a[1].n);
         const tu3 = sum(cust, (c) => c.u3), tnet = sum(cust, (c) => c.net);
-        inf.cust = cust; inf.len = len; inf.labs = labTxt; inf.set = set;
+        inf.cust = cust; inf.len = len; inf.labs = labTxt; inf.set = set; inf.extList = ext;
         iBox.hidden = false;
         iBox.innerHTML = `<div class="pm-info-h"><b>ผู้ใช้น้ำตามแนวท่อ</b><button type="button" class="linkbtn" data-ix="close" aria-label="ปิด">ปิด</button></div>
           <div class="pm-info-s"><span><i class="pm-swatch" style="background:${esc(lines[inf.li][0])}"></i><b>แนว ${lineIdx.run(inf.li).id}</b> · ${inf.mode === 'run' ? `ทั้งแนวสีเดียวกัน ${int(set.length)} ช่วง` : 'เฉพาะช่วงที่คลิก'} · ยาว ${nf0.format(len)} ม.</span>
@@ -1710,7 +1738,9 @@
             <div class="seg2" role="group" aria-label="ขอบเขตแนวท่อ"><button type="button" data-im="run" aria-pressed="${inf.mode === 'run'}">ทั้งแนว</button><button type="button" data-im="seg" aria-pressed="${inf.mode === 'seg'}">ช่วงที่คลิก</button></div>
             <label>รัศมีจากท่อ <select data-ib="1">${[25, 50, 100, 200].map((v) => `<option value="${v}"${v === inf.buf ? ' selected' : ''}>${v} ม.</option>`).join('')}</select></label>
           </div>
-          <div class="pm-info-big"><b>${int(cust.length)}</b> ราย · ใช้น้ำเฉลี่ย <b>${nf0.format(tu3)}</b> ลบ.ม./เดือน · ค่าน้ำบิลล่าสุดรวม ${nf0.format(tnet)} บาท</div>
+          ${ext.length ? `<div class="pm-info-warn" role="note"><b>อาจนับไม่ครบ:</b> มีมาตรอีก <b>${int(ext.length)}</b> ราย (วงประแดง) ที่แนวนี้เป็นท่อใกล้ที่สุด (ไม่เกิน ${ORPH_NEAR} ม.) แต่ห่างเกินรัศมี ${inf.buf} ม. — เส้นท่อในไฟล์อาจวาดไปไม่ถึง
+            <label class="pm-info-ext"><input type="checkbox" data-iext="1"${inf.ext ? ' checked' : ''}> นับรวมในแนวนี้ (ประมาณการ)</label></div>` : ''}
+          <div class="pm-info-big"><b>${int(cust.length)}</b> ราย${inf.ext && ext.length ? ` <span class="muted small">(รวมประมาณการ ${int(ext.length)} ราย)</span>` : ''} · ใช้น้ำเฉลี่ย <b>${nf0.format(tu3)}</b> ลบ.ม./เดือน · ค่าน้ำบิลล่าสุดรวม ${nf0.format(tnet)} บาท</div>
           ${tyRows.length ? `<table class="t small"><thead><tr><th>ประเภท</th><th class="n">ราย</th><th class="n">ลบ.ม./เดือน*</th><th class="n">ค่าน้ำบิลล่าสุด</th></tr></thead><tbody>${tyRows.map(([t, x]) => `<tr><td><i class="pm-dot" style="background:${MTY[t] || '#cbd5e1'}"></i> ${esc(TY_NAME[t] || t)}</td><td class="n">${int(x.n)}</td><td class="n">${nf0.format(x.u3)}</td><td class="n">${nf0.format(x.net)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">ไม่มีผู้ใช้น้ำในรัศมีที่เลือก</p>'}
           <div class="pm-info-act">${cust.length ? '<button type="button" class="btn" data-ix="list">ดูรายชื่อ</button><button type="button" class="btn ghost" data-ix="csv">Export CSV</button>' : ''}</div>
           <p class="pm-hint">* เฉลี่ยจากบิลค่าน้ำล่าสุดไม่เกิน 3 ใบ (4 เดือนล่าสุด) · นับมาตรที่เส้นท่อใกล้ที่สุดอยู่ในแนวนี้ ไม่นับซ้ำกับท่อเส้นอื่น · นับเฉพาะผู้ใช้น้ำตามตัวกรองประเภท/ตำบล/หมู่ที่เลือกอยู่</p>`;
@@ -1719,6 +1749,7 @@
         { h: 'ทะเบียน', nw: 1, k: 'reg' }, { h: 'ชื่อ', cls: 'name', f: (r) => esc(r.name || '–'), v: (r) => r.name || '' }, { h: 'ประเภท', nw: 1, f: (r) => esc(TY_NAME[r.ty] || r.ty), v: (r) => r.ty },
         { h: 'ตำบล', nw: 1, f: (r) => esc(r.br || '–'), v: (r) => r.br || '' }, { h: 'หมู่', nw: 1, f: (r) => esc(mooTxt(r.br, r.moo)), v: (r) => mooTxt(r.br, r.moo) },
         { h: 'ห่างจากท่อ (ม.)', n: 1, f: (r) => nf0.format(r.d), v: (r) => Math.round(r.d) },
+        { h: 'หมายเหตุ', nw: 1, f: (r) => (r.ext ? '<span class="pm-warn">ไม่มีท่อในแผนที่ใกล้ (ประมาณการ)</span>' : ''), v: (r) => (r.ext ? 'ไม่มีท่อในแผนที่ใกล้ (ประมาณการ)' : '') },
         { h: 'บิลล่าสุด', nw: 1, f: (r) => (r.m ? esc(mLabel(r.m)) : '–'), v: (r) => r.m || '' },
         { h: 'ลบ.ม. บิลล่าสุด', n: 1, f: (r) => int(r.u), v: (r) => (r.u == null ? '' : r.u) }, { h: 'ลบ.ม./เดือน (เฉลี่ย 3 บิล)', n: 1, f: (r) => (r.u3 == null ? '–' : nf1.format(r.u3)), v: (r) => (r.u3 == null ? '' : r.u3) },
         { h: 'ค่าน้ำบิลล่าสุด (บาท ไม่รวม VAT)', n: 1, f: (r) => int(r.net), v: (r) => (r.net == null ? '' : r.net) },
@@ -1745,7 +1776,17 @@
         else if (b.dataset.ix === 'csv') exportCsv();
         else if (b.dataset.im) { inf.mode = b.dataset.im; lineInfo(); }
       });
-      iBox.addEventListener('change', (e) => { if (e.target.dataset.ib) { inf.buf = +e.target.value; lineInfo(); } });
+      iBox.addEventListener('change', (e) => { if (e.target.dataset.ib) { inf.buf = +e.target.value; lineInfo(); } else if (e.target.dataset.iext) { inf.ext = e.target.checked; lineInfo(); } });
+      $('pm-orph').addEventListener('click', () => {
+        const rows = filtered().filter(isOrph).sort((a, b) => (a.br || '').localeCompare(b.br || '', 'th') || mooNum(a.moo) - mooNum(b.moo) || (orphD(b) ?? 1e9) - (orphD(a) ?? 1e9));
+        const byMoo = {}; rows.forEach((r) => { const k = mooTxt(r.br, r.moo); byMoo[k] = (byMoo[k] || 0) + 1; });
+        drill(`มาตรที่ยังไม่มีท่อในแผนที่ · ${scopeTxt()} (${int(rows.length)} ราย)`, orphCols, rows,
+          `เส้นท่อในไฟล์ Google Earth ที่ใกล้ที่สุดห่างเกิน ${ORPH} ม. จึงไม่ถูกนับในแนวท่อใด · แยกตามหมู่: ${Object.entries(byMoo).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)} ${int(n)}`).join(' · ')} · <button type="button" class="linkbtn" id="pm-orphcsv">Export CSV</button> (ส่งให้วิศวกรรมวาดท่อเพิ่ม) · คลิกแถวเพื่อไปที่จุด`);
+        $('pm-orphcsv').addEventListener('click', () => orphCsv(rows, 'มาตรที่ยังไม่มีท่อในแผนที่'));
+        $('drill-body').querySelectorAll('tbody tr').forEach((tr, i) => { const m = rows[i]; if (!m) return; tr.classList.add('click'); tr.tabIndex = 0;
+          const go = () => { $('drill').close(); if (!st.orph) { st.orph = true; $('pm-l-orph').checked = true; sync(); } map.setView([m.lat, m.lng], 18); };
+          tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); });
+      });
       // สรุปผู้ใช้น้ำที่แสดงตามตัวกรอง (ประเภท/ตำบล/หมู่) ว่าอยู่ใกล้แนวท่อไหน เช่น หมู่ 4 บ้านในทอน 115 ราย
       const filtered = () => meters.filter((m) => (!st.ty || m.ty === st.ty) && (!st.br || m.br === st.br) && (!st.moo || m.br + '|' + m.moo === st.moo));
       const byRun = () => {
@@ -1960,184 +2001,7 @@
   }
   function polyLen(ll) { let s = 0; for (let i = 1; i < ll.length; i++) { const [a, b] = ll[i - 1], [c, d] = ll[i]; const x = (d - b) * Math.cos(((a + c) / 2) * Math.PI / 180), y = c - a; s += Math.sqrt(x * x + y * y) * 111320; } return s; }
 
-  // ---------- คำนวณแรงดันท่อ (Hazen-Williams) ----------
-  // วิศวกรรมขอ 11/12/69: เครื่องมือคำนวณแรงดันหน้า Booster ในทอน จุดทำงานปั๊ม และเวลาเติมถัง
-  // ค่าทุกค่าแก้ได้และจำไว้ในเบราว์เซอร์ผู้ใช้ (localStorage) · ช่วงท่อรับจากเครื่องมือวัดระยะในหน้าแผนที่แนวท่อได้
-  const HY_PRE = [['PE100 SDR11 Ø63', 51.4, 140], ['PE100 SDR11 Ø90', 73.6, 140], ['PE100 SDR11 Ø110', 90.0, 140], ['PE100 SDR13.6 Ø110', 93.8, 140], ['PE100 SDR17 Ø110', 96.8, 140],
-    ['PE100 SDR11 Ø160', 130.8, 140], ['PE100 SDR13.6 Ø160', 136.4, 140], ['PE100 SDR17 Ø160', 141.0, 140], ['PE100 SDR11 Ø225', 184.0, 140], ['PE100 SDR17 Ø225', 198.2, 140],
-    ['PE100 SDR11 Ø315', 257.8, 140], ['เหล็ก/DI DN150', 150, 120], ['เหล็ก/DI DN200', 200, 120], ['เหล็ก/DI DN300', 300, 120], ['เหล็ก/DI DN400', 400, 120],
-    ['เหล็ก DN800', 800, 120], ['เหล็ก DN900', 900, 120], ['กำหนดเอง', 100, 130]];
-  const HY_KEY = 'hea-hydro-v1';
-  const HY_DEF = { title: 'ไม้ขาว (A) → Booster ในทอน (B)', pA: 3.0, zA: 5, zB: 10, pMin: 0.5, h0: 50, qr: 30, hr: 35, minor: 10, L2: 385, p2: 2, zT: 45, vT: 70, q: 24, bill: 9300, nrw: 40, pk: 1.3, hrs: 20, area: 'สาคู|หมู่ 4',
-    seg: [['แนว 2 · S 900', 12037, 16, 0], ['แนว 7 · S 800', 1559, 15, 0], ['แนว 3 · PE 110', 1333, 2, 0], ['แนว 22 · PE 160', 1451, 5, 0], ['แนว 10 · PE 225', 262, 8, 0]] };
-  // ป้ายท่อจากไฟล์ Google Earth → ขนาดท่อในรายการ (ยังไม่ทราบ SDR จริง ใช้ SDR11 ไว้ก่อน)
-  const hyPreOf = (lab) => {
-    const m = String(lab || '').match(/^(PE|PVC|S)\s*(\d+)/i); if (!m) return HY_PRE.length - 1;
-    const t = m[1].toUpperCase(), n = +m[2];
-    const i = t === 'S' ? HY_PRE.findIndex((p) => p[0] === 'เหล็ก DN' + n || p[0] === 'เหล็ก/DI DN' + n) : HY_PRE.findIndex((p) => p[0] === 'PE100 SDR11 Ø' + n);
-    return i >= 0 ? i : HY_PRE.length - 1;
-  };
-  const hyFix = (r) => (r.length >= 6 ? r : [r[0], r[1], r[2], r[3] || 0, HY_PRE[r[2]][1], HY_PRE[r[2]][2]]);
-  function pHydro(el) {
-    if (S.hyRO) { S.hyRO.forEach((o) => o.disconnect()); S.hyRO = null; }
-    let H; try { H = JSON.parse(localStorage.getItem(HY_KEY)); } catch (e) { H = null; }
-    if (!H || !Array.isArray(H.seg)) H = JSON.parse(JSON.stringify(HY_DEF));
-    H = { ...JSON.parse(JSON.stringify(HY_DEF)), ...H };
-    H.seg = H.seg.map(hyFix);
-    let note = '';
-    if (S.hyRoute) { // ส่งมาจากหน้าแผนที่แนวท่อ
-      H.title = S.hyRoute.name; H.seg = S.hyRoute.segs.map((s) => { const i = hyPreOf(s.lab); return [s.name, Math.round(s.len), i, 0, HY_PRE[i][1], HY_PRE[i][2]]; });
-      note = `รับช่วงท่อ ${S.hyRoute.segs.length} ช่วง จากแผนที่แนวท่อแล้ว · ตรวจขนาดท่อและ SDR ทุกช่วงก่อนใช้ผล`;
-      S.hyRoute = null;
-    }
-    const save = () => { try { localStorage.setItem(HY_KEY, JSON.stringify(H)); } catch (e) { /* โหมดส่วนตัว */ } };
-    // ยอดบิลเฉลี่ย 12 เดือนล่าสุดของหมู่ที่เลือก จาก WMS
-    const areas = [...new Set(S.mooM.filter((r) => r.moo).map((r) => r.br + '|' + r.moo))].sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
-    // ใช้เดือนที่ปิดรอบบิลแล้ว (ไม่นับเดือนปัจจุบันที่ยังออกบิลไม่ครบ)
-    const nowD = new Date(), curM = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}`;
-    const doneM = S.months.filter((m) => m < curM), lastM = doneM.length ? doneM[doneM.length - 1] : S.months[S.months.length - 1], firstM = addM(lastM, -11);
-    const billOf = (k) => { const [br, moo] = k.split('|'); const rows = S.mooM.filter((r) => r.br === br && r.moo === moo && r.m >= firstM && r.m <= lastM); const ms = new Set(rows.map((r) => r.m)).size; return ms ? sum(rows, (r) => r.units) / ms : null; };
-    setScope(H.title);
-    const opts = (sel) => HY_PRE.map((p, i) => `<option value="${i}"${i === +sel ? ' selected' : ''}>${esc(p[0])}</option>`).join('');
-    const num = (id, lab, step, tag) => `<label class="hy-f"><span>${lab}${tag ? ` <span class="hy-tag${tag === 'map' || tag === 'wms' ? ' src' : ''}">${tag === 'map' ? 'แผนที่' : tag === 'wms' ? 'WMS' : 'ต้องสำรวจ'}</span>` : ''}</span><input id="hy-${id}" type="number" inputmode="decimal" step="${step}"></label>`;
-    el.innerHTML = `
-      ${note ? `<div class="banner-inline">${esc(note)}</div>` : ''}
-      <div class="hy-top">
-        <form class="card hy-inp" id="hy-f" onsubmit="return false">
-          <label class="hy-f">ชื่อเส้นทาง<input id="hy-title" type="text"></label>
-          <fieldset><legend>ต้นทาง (จุด A)</legend><div class="hy-2">${num('pA', 'แรงดันทางออก (bar)', 0.1, 1)}${num('zA', 'ระดับพื้น (ม.)', 0.5, 1)}</div></fieldset>
-          <fieldset><legend>Booster Pump (จุด B)</legend><div class="hy-2">
-            ${num('zB', 'ระดับปั๊ม (ม.)', 0.5, 1)}${num('pMin', 'แรงดันด้านดูดต่ำสุด (bar)', 0.1)}
-            ${num('h0', 'Head สูงสุด / Shut-off (ม.)', 1)}${num('minor', 'ความสูญเสียย่อย (%)', 1)}
-            ${num('qr', 'จุดออกแบบ Q (ลบ.ม./ชม.)', 1, 1)}${num('hr', 'จุดออกแบบ Head (ม.)', 1, 1)}</div></fieldset>
-          <fieldset><legend>ท่อปั๊ม → ถังบนเขา</legend><div class="hy-2">
-            ${num('L2', 'ความยาว (ม.)', 1, 'map')}<label class="hy-f"><span>ขนาดท่อ <span class="hy-tag">ต้องสำรวจ</span></span><select id="hy-p2">${opts(H.p2)}</select></label>
-            ${num('zT', 'ระดับปากท่อเข้าถัง (ม.)', 0.5, 1)}${num('vT', 'ความจุถัง (ลบ.ม.)', 1)}</div></fieldset>
-          <label class="hy-f"><span>อัตราไหลที่ตรวจ Q ผ่านท่อถึงปั๊ม <b id="hy-qo" class="num"></b> ลบ.ม./ชม.</span><input id="hy-q" type="range" min="1" max="60" step="0.5"></label>
-          <div class="hy-act"><button type="button" class="btn" id="hy-copy">คัดลอกผลลัพธ์</button><button type="button" class="btn ghost" id="hy-reset">คืนค่าเริ่มต้น</button></div>
-          <p class="muted small" id="hy-copied" role="status"></p>
-        </form>
-        <div class="hy-res">
-          <div class="hy-kpis" id="hy-kpis"></div>
-          <div class="hy-msg" id="hy-msg"></div>
-          <div class="card hy-figc"><h3>เส้นระดับพลังงานตามแนวท่อ (HGL) ที่ Q ที่เลือก</h3><div class="hy-fig" id="hy-hglb"><svg id="hy-hgl" role="img" aria-label="เส้นระดับพลังงานตามแนวท่อ"></svg></div>
-            <div class="hy-legend"><span><i style="background:var(--ch-ag2);height:4px"></i>ระดับพลังงาน</span><span><i class="dash" style="border-color:var(--chart-olive)"></i>ระดับพื้น (ประมาณจากจุด A, B, ถัง)</span><span><i style="background:var(--status-bad)"></i>เกณฑ์แรงดันด้านดูด</span></div></div>
-          <div class="card"><h3>ความต้องการน้ำและสมดุลถัง</h3>
-          <div class="hy-2"><label class="hy-f"><span>พื้นที่ปลายทาง <span class="hy-tag src">WMS</span></span><select id="hy-area"><option value="">กรอกเอง</option>${areas.map((k) => `<option value="${esc(k)}">${esc(k.replace('|', ' ') + (MOO_NAME[k] ? ' ' + MOO_NAME[k] : ''))}</option>`).join('')}</select></label>
-            ${num('bill', 'ยอดบิลเฉลี่ย (ลบ.ม./เดือน)', 100)}${num('nrw', 'น้ำสูญเสียในพื้นที่ (%)', 1, 1)}${num('pk', 'ตัวคูณวันใช้น้ำสูงสุด', 0.1)}${num('hrs', 'ชั่วโมงเดินปั๊มต่อวัน', 1)}</div>
-          <p class="muted small" id="hy-billsrc"></p>
-          <dl class="hy-dl" id="hy-dem"></dl></div>
-        </div>
-      </div>
-      <div class="card"><h3>ช่วงท่อจากต้นทางถึง Booster Pump</h3>
-        <p class="muted small">ความยาวตั้งต้นจากเส้นทางสั้นที่สุดตามแนวท่อในไฟล์ Google Earth (10-10-68.kmz) · ใช้ปุ่ม “ส่งไปคำนวณแรงดัน” ในเครื่องมือวัดระยะของหน้าแผนที่แนวท่อเพื่อเปลี่ยนเส้นทาง · ยืนยันขนาดท่อกับแบบ As-Built · “ใช้น้ำระหว่างทาง” บวกเข้าอัตราไหลของช่วงนั้นและช่วงก่อนหน้า</p>
-        <div class="tbl-wrap"><table class="t hy-seg" id="hy-seg"><thead><tr><th>ช่วง</th><th class="n">ยาว (ม.)</th><th>ขนาดท่อ</th><th class="n">ID (มม.)</th><th class="n">C</th><th class="n">ใช้น้ำระหว่างทาง (ลบ.ม./ชม.)</th><th class="n">Q ในท่อ</th><th class="n">ความเร็ว (ม./วิ)</th><th class="n">สูญเสีย (ม.)</th><th class="n">แรงดันปลายช่วง (bar)</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
-        <button type="button" class="btn ghost" id="hy-add">+ เพิ่มช่วงท่อ</button>
-      </div>
-      <div class="hy-one">
-        <div class="card hy-figc"><h3>อัตราไหลเทียบแรงดันหน้าปั๊มและกราฟปั๊ม</h3><div class="hy-fig" id="hy-qcb"><svg id="hy-qc" role="img" aria-label="กราฟอัตราไหลเทียบแรงดัน"></svg></div>
-          <div class="hy-legend"><span><i style="background:var(--ch-ag2);height:4px"></i>แรงดันหน้าปั๊ม (ม.)</span><span><i style="background:var(--hea-deep-navy)"></i>Head ปั๊ม</span><span><i class="dash" style="border-color:var(--chart-olive)"></i>Head ที่ต้องใช้ขึ้นถัง</span></div></div>
-
-      </div>
-      <details class="card hy-notes"><summary>สมมติฐานและที่มาของค่า</summary><ul>
-        <li>Hazen-Williams: hf = 10.67 × L × Q<sup>1.852</sup> ÷ (C<sup>1.852</sup> × D<sup>4.87</sup>) หน่วย SI · 1 bar = 10.2 ม.น้ำ · ความเร็วเกิน 1.5 ม./วิ แถวเป็นสีส้ม</li>
-        <li>กราฟปั๊มประมาณเป็นพาราโบลา H = H₀ − kQ² จาก Head สูงสุดและจุดออกแบบ 1 จุด ควรแทนด้วย Pump Curve จริงของผู้ผลิต</li>
-        <li>Head สูงสุด 50 ม. และถัง 70 ลบ.ม. จากเอกสารประชุมวิศวกรรม · ยอดบิลเฉลี่ยจากหน่วยน้ำในใบแจ้งหนี้ WMS 12 เดือนล่าสุดของหมู่ที่เลือก</li>
-        <li>ID ท่อ PE = OD − 2 × ความหนาตาม SDR · ป้าย “S 900/S 800” ในไฟล์ Google Earth ยังไม่ทราบวัสดุและขนาดจริง ตั้งเป็นเหล็ก DN 900/800 ไว้ก่อน</li>
-        <li>ค่าที่มีป้าย “ต้องสำรวจ” เป็นค่าตั้งต้นสำหรับลองคำนวณ ต้องแทนด้วยค่าวัดจริงตาม Site Survey Checklist ก่อนตัดสินใจลงทุน</li>
-        <li>ถือว่าแรงดันต้นทางคงที่ · ถ้าแรงดันต้นทางลดลงเมื่อใช้น้ำมาก ให้กรอกค่าช่วงที่มีปัญหา</li></ul></details>`;
-    const N = ['pA', 'zA', 'zB', 'pMin', 'h0', 'qr', 'hr', 'minor', 'L2', 'zT', 'vT', 'q', 'bill', 'nrw', 'pk', 'hrs'];
-    const BAR = 10.197;
-    const hw = (L, qh, Dmm, C) => { const Q = Math.max(qh, 0) / 3600, D = Dmm / 1000; return Q <= 0 || D <= 0 || C <= 0 ? 0 : 10.67 * L * Math.pow(Q, 1.852) / (Math.pow(C, 1.852) * Math.pow(D, 4.87)); };
-    const vel = (qh, Dmm) => (Dmm > 0 ? (qh / 3600) / (Math.PI * (Dmm / 1000) ** 2 / 4) : 0);
-    const nf2 = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    $('hy-title').value = H.title;
-    $('hy-title').addEventListener('input', () => { H.title = $('hy-title').value; setScope(H.title); save(); });
-    N.forEach((k) => { const e = $('hy-' + k); e.value = H[k]; e.addEventListener('input', () => { H[k] = parseFloat(e.value) || 0; if (k === 'bill') { H.area = ''; $('hy-area').value = ''; } calc(); }); });
-    $('hy-p2').addEventListener('change', () => { H.p2 = +$('hy-p2').value; calc(); });
-    const setArea = () => { const v = billOf(H.area); if (H.area && v != null) { H.bill = Math.round(v); $('hy-bill').value = H.bill; } $('hy-area').value = H.area || '';
-      $('hy-billsrc').textContent = H.area && v != null ? `เฉลี่ย ${int(v)} ลบ.ม./เดือน จากใบแจ้งหนี้ WMS ${mLabel(firstM)} – ${mLabel(lastM)}` : 'กรอกยอดบิลเอง'; };
-    $('hy-area').addEventListener('change', () => { H.area = $('hy-area').value; setArea(); calc(); });
-    const tb = $('hy-seg').tBodies[0];
-    const rows = () => { tb.innerHTML = H.seg.map((r, i) => `<tr data-i="${i}"><td><input data-c="0" value="${esc(r[0])}" aria-label="ชื่อช่วง"></td><td class="n"><input data-c="1" type="number" value="${r[1]}" aria-label="ยาว"></td><td><select data-c="2" aria-label="ขนาดท่อ">${opts(r[2])}</select></td><td class="n"><input data-c="4" type="number" step="0.1" value="${r[4]}" aria-label="ID"></td><td class="n"><input data-c="5" type="number" value="${r[5]}" class="sm" aria-label="C"></td><td class="n"><input data-c="3" type="number" step="0.5" value="${r[3]}" class="sm" aria-label="ใช้น้ำระหว่างทาง"></td><td class="n num" data-o="q"></td><td class="n num" data-o="v"></td><td class="n num" data-o="h"></td><td class="n num" data-o="p"></td><td><button type="button" class="linkbtn" data-del>ลบ</button></td></tr>`).join(''); };
-    tb.addEventListener('input', (e) => { const t = e.target, tr = t.closest('tr'); if (!tr || t.dataset.c == null) return; const i = +tr.dataset.i, c = +t.dataset.c;
-      if (c === 0) H.seg[i][0] = t.value; else if (c === 2) { const p = HY_PRE[+t.value]; H.seg[i][2] = +t.value; H.seg[i][4] = p[1]; H.seg[i][5] = p[2]; rows(); } else H.seg[i][c] = parseFloat(t.value) || 0; calc(); });
-    tb.addEventListener('click', (e) => { if (!e.target.closest('[data-del]')) return; H.seg.splice(+e.target.closest('tr').dataset.i, 1); rows(); calc(); });
-    $('hy-add').addEventListener('click', () => { H.seg.push(['ช่วงใหม่', 500, 2, 0, 90, 140]); rows(); calc(); });
-    $('hy-reset').addEventListener('click', () => { H = JSON.parse(JSON.stringify(HY_DEF)); H.seg = H.seg.map(hyFix); $('hy-title').value = H.title; N.forEach((k) => { $('hy-' + k).value = H[k]; }); $('hy-p2').innerHTML = opts(H.p2); setArea(); rows(); calc(); });
-    const mf = () => 1 + H.minor / 100;
-    const line = (q) => { let Hd = H.zA + H.pA * BAR, x = 0; const out = [{ x: 0, H: Hd, z: H.zA }]; const Lt = sum(H.seg, (r) => r[1]) || 1;
-      H.seg.forEach((r, i) => { const qi = q + sum(H.seg.slice(i), (s) => s[3]); const h = hw(r[1], qi, r[4], r[5]) * mf(); Hd -= h; x += r[1]; out.push({ x, H: Hd, z: H.zA + (H.zB - H.zA) * x / Lt, qi, h, v: vel(qi, r[4]) }); }); return out; };
-    const suctionH = (q) => line(q).at(-1).H;
-    const kP = () => (H.h0 - H.hr) / Math.max(H.qr, 0.1) ** 2;
-    const pumpH = (q) => Math.max(H.h0 - kP() * q * q, 0);
-    const lift2 = (q) => hw(H.L2, q, HY_PRE[H.p2][1], HY_PRE[H.p2][2]) * mf();
-    const need = (q) => H.zT + lift2(q) - suctionH(q);
-    const bis = (g, a, b) => { let fa = g(a); if (!(fa * g(b) <= 0)) return null; for (let i = 0; i < 60; i++) { const m = (a + b) / 2, fm = g(m); if (fa * fm <= 0) b = m; else { a = m; fa = fm; } } return (a + b) / 2; };
-    let last = {};
-    const axes = (W, Hh, m, xs, ys, xl, yl, xt, yt) => yt.map((v) => `<line x1="${m.l}" x2="${W - m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="var(--ch-grid)"/><text x="${m.l - 6}" y="${ys(v) + 4}" text-anchor="end" font-size="12" fill="var(--ch-text)">${nf0.format(v)}</text>`).join('') +
-      (W > 520 ? xt.map((v) => `<text x="${xs(v)}" y="${Hh - m.b + 18}" text-anchor="middle" font-size="12" fill="var(--ch-text)">${xl(v)}</text>`).join('') : '') + `<text x="${m.l}" y="12" font-size="12" fill="var(--ch-text)">${yl}</text>`;
-    const ticks = (a, b, n) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n || 1))); const step = [1, 2, 5, 10].map((k) => k * st).find((s) => (b - a) / s <= n) || st * 10; const o = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) o.push(+v.toFixed(6)); return o; };
-    const lab = (x, y, t, a, c = 'var(--heading)') => `<text x="${x}" y="${y}" text-anchor="${a}" font-size="13" font-weight="600" fill="${c}" paint-order="stroke" stroke="var(--card)" stroke-width="4">${t}</text>`;
-    const drawHGL = () => { const s = $('hy-hgl'); if (!s || !last.L) return; const L = last.L, W = s.clientWidth, Hh = s.clientHeight; if (!W) return; const m = { l: 46, r: 16, t: 22, b: 28 };
-      const Lt = L.at(-1).x, xT = Lt + H.L2, hd = L.at(-1).H + pumpH(H.q), hT = hd - lift2(H.q);
-      const vals = [...L.map((p) => p.H), ...L.map((p) => p.z), hd, H.zT, hT, H.zB + H.pMin * BAR]; const y0 = Math.min(0, ...vals), y1 = Math.max(...vals) * 1.06 + 2;
-      const xs = (x) => m.l + (W - m.l - m.r) * x / (xT || 1), ys = (v) => Hh - m.b - (Hh - m.t - m.b) * (v - y0) / (y1 - y0);
-      let g = axes(W, Hh, m, xs, ys, (v) => nf1.format(v / 1000) + ' กม.', 'ระดับ (ม.)', ticks(0, xT, 6), ticks(y0, y1, 5));
-      g += `<polyline fill="none" stroke="var(--chart-olive)" stroke-width="2" stroke-dasharray="5 4" points="${[[0, H.zA], [Lt, H.zB], [xT, H.zT]].map(([x, z]) => xs(x) + ',' + ys(z)).join(' ')}"/>`;
-      g += `<line x1="${xs(Lt) - 40}" x2="${xs(Lt) + 6}" y1="${ys(H.zB + H.pMin * BAR)}" y2="${ys(H.zB + H.pMin * BAR)}" stroke="var(--status-bad)" stroke-width="2"/>`;
-      g += `<polyline fill="none" stroke="var(--ch-ag2)" stroke-width="4" stroke-linejoin="round" points="${L.map((p) => [xs(p.x), ys(p.H)]).concat([[xs(Lt), ys(hd)], [xs(xT), ys(hT)]]).map((p) => p.join(',')).join(' ')}"/>`;
-      g += L.map((p) => `<circle cx="${xs(p.x)}" cy="${ys(p.H)}" r="4" fill="var(--card)" stroke="var(--ch-ag2)" stroke-width="2"/>`).join('');
-      g += lab(xs(0) + 4, ys(L[0].H) - 10, 'A ' + nf2.format(H.pA) + ' bar', 'start') + lab(xs(Lt) - 6, ys(L.at(-1).H) + 20, 'B หน้าปั๊ม ' + nf2.format((L.at(-1).H - H.zB) / BAR) + ' bar', 'end') + lab(xs(xT) - 4, ys(Math.max(hT, H.zT)) - 12, 'ถัง', 'end');
-      if (hT < H.zT) g += lab(xs(xT) - 4, ys(H.zT) + 18, 'ส่งไม่ถึงที่ Q นี้', 'end', 'var(--status-bad)');
-      s.innerHTML = g; };
-    const drawQC = () => { const s = $('hy-qc'); if (!s) return; const W = s.clientWidth, Hh = s.clientHeight; if (!W) return; const m = { l: 46, r: 16, t: 22, b: 28 }, qx = 60, Q = []; for (let q = 0; q <= qx; q++) Q.push(q);
-      const pb = Q.map((q) => suctionH(q) - H.zB), ph = Q.map(pumpH), nd = Q.map(need);
-      const y1 = Math.max(...ph, ...nd.filter((v) => v < 200), H.h0) * 1.08, ylo = Math.max(Math.min(0, ...pb, ...nd), -60);
-      const xs = (q) => m.l + (W - m.l - m.r) * q / qx, ys = (v) => Hh - m.b - (Hh - m.t - m.b) * (Math.max(Math.min(v, y1), ylo) - ylo) / (y1 - ylo);
-      const pl = (arr, c, w, d) => `<polyline fill="none" stroke="${c}" stroke-width="${w}" ${d ? 'stroke-dasharray="5 4"' : ''} points="${arr.map((v, i) => xs(Q[i]) + ',' + ys(v)).join(' ')}"/>`;
-      let g = axes(W, Hh, m, xs, ys, (v) => nf0.format(v), 'ม.น้ำ', ticks(0, qx, 6), ticks(ylo, y1, 5));
-      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${ys(H.pMin * BAR)}" y2="${ys(H.pMin * BAR)}" stroke="var(--status-bad)" stroke-dasharray="3 3"/>`;
-      g += pl(pb, 'var(--ch-ag2)', 3) + pl(ph, 'var(--hea-deep-navy)', 3) + pl(nd, 'var(--chart-olive)', 2, 1);
-      if (last.qop != null) g += `<circle cx="${xs(last.qop)}" cy="${ys(pumpH(last.qop))}" r="6" fill="var(--hea-deep-navy)"/>` + lab(xs(last.qop) + 8, ys(pumpH(last.qop)) - 8, 'จุดทำงาน ' + nf1.format(last.qop) + ' ลบ.ม./ชม.', last.qop > 40 ? 'end' : 'start');
-      g += `<text x="${W - m.r}" y="${Hh - 4}" text-anchor="end" font-size="12" fill="var(--ch-text)">Q (ลบ.ม./ชม.)</text>`;
-      s.innerHTML = g; };
-    const calc = () => {
-      save();
-      $('hy-qo').textContent = nf1.format(H.q);
-      const L = line(H.q), pB = (L.at(-1).H - H.zB) / BAR, hfT = sum(L, (p) => p.h || 0);
-      const qmax = Math.sqrt(H.h0 / Math.max(kP(), 1e-9));
-      const qop = bis((q) => pumpH(q) - need(q), 0.01, Math.min(qmax, 200));
-      const pOp = qop != null ? (suctionH(qop) - H.zB) / BAR : null;
-      const qLim = bis((q) => (suctionH(q) - H.zB) / BAR - H.pMin, 0.01, 200);
-      [...tb.rows].forEach((tr, i) => { const p = L[i + 1]; if (!p) return; tr.classList.toggle('hy-hot', p.v > 1.5); tr.querySelector('[data-o=q]').textContent = nf1.format(p.qi); tr.querySelector('[data-o=v]').textContent = nf2.format(p.v); tr.querySelector('[data-o=h]').textContent = nf1.format(p.h); tr.querySelector('[data-o=p]').textContent = nf2.format((p.H - p.z) / BAR); });
-      $('hy-seg').tFoot.innerHTML = `<tr><td><b>รวม</b></td><td class="n num"><b>${int(sum(H.seg, (r) => r[1]))}</b></td><td colspan="6"></td><td class="n num"><b>${nf1.format(hfT)}</b></td><td class="n num"><b>${nf2.format(pB)}</b></td><td></td></tr>`;
-      const day = H.bill / 30.4 / (1 - Math.min(H.nrw, 95) / 100), dayPk = day * H.pk, qReq = dayPk / Math.max(H.hrs, 1), avgOut = day / 24, net = (qop || 0) - avgOut;
-      $('hy-dem').innerHTML = [['น้ำที่ต้องส่งเข้าพื้นที่ (เฉลี่ย)', int(day) + ' ลบ.ม./วัน'], ['วันใช้น้ำสูงสุด', int(dayPk) + ' ลบ.ม./วัน'], ['ปั๊มต้องได้อย่างน้อย', nf1.format(qReq) + ' ลบ.ม./ชม.'],
-        ['อัตราไหลของปั๊ม (คำนวณ)', qop != null ? nf1.format(qop) + ' ลบ.ม./ชม.' : 'ส่งขึ้นถังไม่ได้'], ['ถังจากว่างจนเต็ม (ช่วงใช้น้ำเฉลี่ย)', net > 0 ? nf1.format(H.vT / net) + ' ชม.' : 'เติมไม่ทัน'], ['ถังสำรองได้เมื่อปั๊มหยุด', nf1.format(H.vT / Math.max(avgOut, 0.01)) + ' ชม.']]
-        .map(([a, b]) => `<dt>${a}</dt><dd class="num">${b}</dd>`).join('');
-      const K = [[nf2.format(pB), 'bar', 'แรงดันหน้าปั๊มที่ Q ' + nf1.format(H.q) + ' ลบ.ม./ชม.', pB < H.pMin], [nf1.format(hfT), 'ม.', 'แรงดันที่เสียในท่อถึงปั๊ม', null],
-        [qop != null ? nf1.format(qop) : '–', 'ลบ.ม./ชม.', 'ปั๊มส่งขึ้นถังได้จริง (ต้องการ ' + nf1.format(qReq) + ')', qop == null || qop < qReq], [qLim != null ? nf1.format(qLim) : '–', 'ลบ.ม./ชม.', 'Q สูงสุดก่อนแรงดันหน้าปั๊มต่ำกว่าเกณฑ์', qLim != null && qLim < qReq]];
-      $('hy-kpis').innerHTML = K.map(([v, u, l, b]) => `<div class="hy-k${b ? ' bad' : b === false ? ' good' : ''}"><div class="v num">${v} <small>${u}</small></div><div class="l">${l}</div></div>`).join('');
-      const worst = L.slice(1).reduce((a, p, i) => (p.h > a.h ? { h: p.h, i } : a), { h: -1, i: 0 });
-      const parts = [];
-      if (qop == null) parts.push('ที่ค่าปัจจุบัน ปั๊มเพิ่ม Head ไม่พอส่งน้ำขึ้นถัง ตรวจระดับถัง แรงดันต้นทาง และกราฟปั๊ม');
-      else parts.push(`ปั๊มน่าจะทำงานที่ประมาณ <b>${nf1.format(qop)} ลบ.ม./ชม.</b> แรงดันหน้าปั๊มขณะนั้น ${nf2.format(pOp)} bar${pOp < H.pMin ? ' <b>ต่ำกว่าเกณฑ์</b>' : ''}`);
-      if (qop != null && qop < qReq) parts.push(`ต่ำกว่าที่ต้องการ ${nf1.format(qReq)} ลบ.ม./ชม. ถังจึงเติมไม่ทัน`);
-      if (H.seg[worst.i]) parts.push(`ช่วงที่เสียแรงดันมากสุดคือ <b>${esc(H.seg[worst.i][0])}</b> (${nf1.format(worst.h)} ม. ที่ Q ที่เลือก)`);
-      $('hy-msg').innerHTML = parts.join(' · '); $('hy-msg').classList.toggle('bad', qop == null || qop < qReq || pB < H.pMin);
-      last = { L, qop, pB, msg: $('hy-msg').textContent };
-      drawHGL(); drawQC();
-    };
-    $('hy-copy').addEventListener('click', async () => { const L = last.L || line(H.q);
-      const t = [`คำนวณแรงดัน ${H.title}`, `Q ${nf1.format(H.q)} ลบ.ม./ชม. · แรงดันต้นทาง ${H.pA} bar · แรงดันหน้าปั๊ม ${nf2.format(last.pB)} bar`, ...H.seg.map((r, i) => `${r[0]}: ${int(r[1])} ม. ID ${r[4]} มม. C ${r[5]} · สูญเสีย ${nf1.format(L[i + 1].h)} ม. · v ${nf2.format(L[i + 1].v)} ม./วิ`), last.msg, 'ค่าตั้งต้นบางค่ายังต้องสำรวจ ใช้ประกอบการวางจุดวัด ไม่ใช่ผลออกแบบ'].join('\n');
-      try { await navigator.clipboard.writeText(t); $('hy-copied').textContent = 'คัดลอกแล้ว วางในอีเมลหรือ LINE ได้'; } catch (e) { $('hy-copied').textContent = 'คัดลอกไม่ได้ในหน้าต่างนี้'; } });
-    S.hyRO = [new ResizeObserver(() => drawHGL()), new ResizeObserver(() => drawQC())];
-    S.hyRO[0].observe($('hy-hglb')); S.hyRO[1].observe($('hy-qcb'));
-    setArea(); rows(); calc();
-  }
-
-  const PAGES = { pipemap: pPipeMap, hydro: pHydro, snapshot: pSnapshot, revenue: pRevenue, sales: pSales, usage: pUsage, customers: pCustomers, collections: pCollections, meter: pMeter, finance: pFinance, projects: pProjects, maint: pMaint, salesov: pSalesOv, growth: pGrowth, datasrc: pDataSrc };
+  const PAGES = { pipemap: pPipeMap, snapshot: pSnapshot, revenue: pRevenue, sales: pSales, usage: pUsage, customers: pCustomers, collections: pCollections, meter: pMeter, finance: pFinance, projects: pProjects, maint: pMaint, salesov: pSalesOv, growth: pGrowth, datasrc: pDataSrc };
   // หัวหน้าแต่ละหน้า: ชื่อ + ตัวกรองที่มีผลกับหน้านั้นเท่านั้น
   const PAGE_META = {
     snapshot: { t: 'Executive Snapshot', f: ['to', 'br', 'ty'], toL: 'เดือนรายงาน', sub: 'สรุปรายได้ ลูกค้า ลูกหนี้ และข้อเสนอแนะสำหรับผู้บริหาร · Insight ที่ควรติดตามอยู่ท้ายหน้า' },
@@ -2148,7 +2012,6 @@
     customers: { t: 'ลูกค้า', f: ['from', 'to', 'br', 'ty'], sub: 'ลูกค้าที่ออกบิล ลูกค้าใหม่ คำร้องติดตั้ง และการคงอยู่ของลูกค้า' },
     collections: { t: 'การจัดเก็บและลูกหนี้', f: ['from', 'to', 'br', 'ty', 'asof'], sub: 'รับชำระตามใบเสร็จ WMS และอายุลูกหนี้ ณ วันอ้างอิง' },
     pipemap: { t: 'แผนที่แนวท่อ', f: [], sub: 'แนวท่อประปาและอุปกรณ์จากไฟล์ Google Earth · ตำแหน่งมาตรน้ำผู้ใช้น้ำจาก WMS' },
-    hydro: { t: 'คำนวณแรงดันท่อ', f: [], sub: 'แรงดันหน้า Booster Pump จุดทำงานปั๊ม และเวลาเติมถัง ด้วยสูตร Hazen-Williams · ช่วงท่อจากแผนที่แนวท่อ · ค่าที่มีป้าย “ต้องสำรวจ” ต้องแทนด้วยค่าวัดจริง' },
     meter: { t: 'การจดมาตรและออกใบแจ้งหนี้', f: [], sub: 'ความคืบหน้าการจดมาตรรอบล่าสุด และการติดตามเอกสาร BL/IV ใน TRCLOUD' },
     finance: { t: 'การเงิน', f: [], sub: 'งบกำไรขาดทุนจากฝ่ายบัญชี (หลัก) และ TRCLOUD (ผลเบื้องต้น) · กระทบยอดกับยอดออกบิล WMS' },
     projects: { t: 'โครงการ', f: [], sub: 'เน้นโครงการฝ่าย Operation (แหล่งน้ำ การผลิต ซ่อมบำรุง/มิเตอร์ Outsource) จาก ClickUp Space HEA · เลือก “ทั้งหมด” เพื่อดูทุก List' },
