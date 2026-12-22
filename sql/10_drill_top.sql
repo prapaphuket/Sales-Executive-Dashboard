@@ -7,7 +7,7 @@ inv as (
   from (select * from record_invoices union all select (jsonb_populate_record(null::record_invoices, to_jsonb(r) || jsonb_build_object('id', -r.id, 'invoice_number', n.credit_note_number, 'issue_date', n.issue_date, 'water_unit', -r.water_unit, 'sum', -r.sum, 'sum_service', -r.sum_service, 'vat', -r.vat, 'total', -r.total))).* from record_invoices r join vw_dash_credit_notes n on n.record_invoice_id = r.id where n.credit_note_number in ('CN2608210001', 'CN2608210002')) i, p where i.status <> 'cancelled' and not exists (select 1 from vw_dash_credit_notes zr where zr.record_invoice_id = i.id and coalesce(zr.status, '') <> 'cancelled' and zr.total >= i.total - 0.01) and i.issue_date between p.a1 and p.a2
   order by i.invoice_number, i.customer_water_id, i.issue_date, i.total, i.water_unit, i.id),
 s as (
-  select i.customer_water_id cw, 'W' src, i.invoice_number doc, i.issue_date d, i.status st, i.water_unit units,
+  select i.customer_water_id cw, case when i.id < 0 then 'C' else 'W' end src, i.invoice_number doc, i.issue_date d, case when i.id < 0 then 'issued' else i.status end st, i.water_unit units,
          i.sum + i.sum_service - case when coalesce(i.discount, 0) = 0 or coalesce(i.total_before_discount, 0) = 0 then 0
          else i.discount * (i.sum + i.sum_service) / i.total_before_discount end net from inv i
   union all

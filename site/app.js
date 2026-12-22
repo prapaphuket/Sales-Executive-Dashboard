@@ -299,6 +299,8 @@
     pop.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.all) { hid.value = ''; fire(); } if (b.dataset.close) { open(false); btn.focus(); } });
   }
   const inR = (m, a, b) => m >= a && m <= b;
+  // ค่าน้ำตามใบแจ้งหนี้ + ใบลดหนี้ ทอท. ที่มีหน่วยติดลบ (22/12/69) เพื่อให้ยอดค่าน้ำไม่ซ้ำ
+  const isWat = (r) => r.src === 'W' || r.src === 'L' || (r.src === 'C' && !!r.units);
 
   // ---------- metrics ----------
   function salesAgg(a, b, opt = {}) {
@@ -308,7 +310,7 @@
     const disc = sum(W, (r) => r.disc);
     return {
       water, service, fee, cn, disc, gross: water + service + fee, net: sum(rows, (r) => r.net),
-      units: sum(W.concat(L), (r) => r.units), free: sum(W, (r) => r.free), docs: sum(rows, (r) => r.docs),
+      units: sum(W.concat(L, Cn), (r) => r.units || 0), free: sum(W, (r) => r.free), docs: sum(rows, (r) => r.docs),  // Cn มีหน่วยเฉพาะใบลดหนี้ ทอท. ที่สร้างจาก SQL (22/12/69)
       billWaterInclVat: sum(W.concat(L, Cn), (r) => r.net + r.vat), legacyNoUnits: sum(L.filter((r) => r.units == null), (r) => r.net),  // billWaterInclVat = ยอดแจ้งหนี้ค่าน้ำรวม VAT หักใบลดหนี้แล้ว (แก้ 12/12/69)
     };
   }
@@ -552,7 +554,7 @@
     const span = eom + Math.max(0, delay) + 1, pos = (d) => ((d - 1) / (span - 1)) * 100;
     const marks = [[1, 'เปิดรอบ 1', 'done'], [METER_START, `เริ่มจด ${METER_START}`, 'done'], [eom, `ครบกำหนด ${eom} ${TH_M[mo - 1]}`, closed ? 'done' : 'todo'], [closed ? eom + delay : refDay, `วันอ้างอิง ${dLabel(ref)}`, 'now']];
     const sevPill = (d) => (d > 0 ? `<span class="pill down">+${d} วัน</span>` : d >= -METER_WARN_DAYS ? `<span class="pill warn">เหลือ ${-d} วัน</span>` : `<span class="pill na">เหลือ ${-d} วัน</span>`);
-    const water = sum(S.sales.filter((r) => r.m === rnd && (r.src === 'W' || r.src === 'L')), (r) => r.net);
+    const water = sum(S.sales.filter((r) => r.m === rnd && isWat(r)), (r) => r.net);
     // ชื่อพื้นที่การอ่านมาตรจาก WMS · ชื่อยาวตัดด้วย … ชี้เมาส์เห็นชื่อเต็ม
     const AN = D.area_names || {};
     const aName = (id) => (id == null ? 'ไม่ระบุพื้นที่' : AN[id] || `พื้นที่ ${id}`);
@@ -1256,7 +1258,7 @@
   // รายได้เฉลี่ยต่อบัญชี = (ค่าน้ำ + ค่าบริการ − ส่วนลด ไม่รวม VAT ของใบแจ้งหนี้ค่าน้ำ) ÷ จำนวนบัญชีที่ออกบิลรวมทุกเดือน → บาท/บัญชี/เดือน
   function arpa(a, b, tyF) {
     const okT = tyF || okTy;
-    const net = sum(S.sales.filter((r) => inR(r.m, a, b) && okBr(r.br) && okT(r.ty) && (r.src === 'W' || r.src === 'L')), (r) => r.net);
+    const net = sum(S.sales.filter((r) => inR(r.m, a, b) && okBr(r.br) && okT(r.ty) && isWat(r)), (r) => r.net);
     const am = sum(S.cust.filter((r) => inR(r.m, a, b) && okBr(r.br) && okT(r.ty)), (r) => r.active);
     const n = monthsBetween(a, b).length;
     return { net, am, avg: am ? am / n : 0, v: am ? net / am : null };
@@ -2296,7 +2298,7 @@
     // เลือกหมู่: ใช้ยอดค่าน้ำตามหมู่ (moo_monthly) แทน เพราะยอดขายรวม (sales_cube) ไม่มีข้อมูลหมู่ — ฝ่ายกลยุทธ์ขอ 11/12/69
     const trows = (S.f.moo
       ? types.map((t) => { const rows = S.mooM.filter((r) => inR(r.m, from, to) && okBr(r.br) && r.ty === t && okMoo(r.br, r.moo)); return { t, net: sum(rows, (r) => r.net), units: sum(rows, (r) => r.units), docs: sum(rows, (r) => r.docs) }; })
-      : types.map((t) => { const rows = S.sales.filter((r) => inR(r.m, from, to) && okBr(r.br) && r.ty === t); return { t, net: rtSplit(rows, rt).net, units: sum(rows.filter((r) => r.src === 'W'), (r) => r.units), docs: sum(rows, (r) => r.docs) }; }))
+      : types.map((t) => { const rows = S.sales.filter((r) => inR(r.m, from, to) && okBr(r.br) && r.ty === t); return { t, net: rtSplit(rows, rt).net, units: sum(rows.filter((r) => r.src === 'W' || (r.src === 'C' && r.units)), (r) => r.units), docs: sum(rows, (r) => r.docs) }; }))
       .filter((r) => r.docs).sort((a, b) => b.net - a.net);
     const tot = sum(trows, (r) => r.net);
     const tMax = Math.max(0, ...trows.map((r) => (tot ? r.net / tot : 0)));
@@ -2367,7 +2369,7 @@
     const nrNet = sum(nrv, (r) => r.net), nrFee = sum(nrv, (r) => r.fee), nrUnits = sum(nrv, (r) => r.units);
     const nrLast = sum(nrv.filter((r) => r.m === to), (r) => r.net), nrLastN = sum(nrv.filter((r) => r.m === to), (r) => r.n);
     const nrTy = {}; nrv.forEach((r) => { const x = nrTy[r.ty] || (nrTy[r.ty] = { net: 0, fee: 0 }); x.net += r.net; x.fee += r.fee; });
-    const watAll = sum(S.sales.filter((r) => (r.src === 'W' || r.src === 'L') && inR(r.m, from, to) && okBr(r.br) && okTy(r.ty)), (r) => r.net);
+    const watAll = sum(S.sales.filter((r) => isWat(r) && inR(r.m, from, to) && okBr(r.br) && okTy(r.ty)), (r) => r.net);
     const st = S.custStatus.filter((r) => okBr(r.br) && okTy(r.ty));
     const stBy = (s) => sum(st.filter((r) => r.status === s), (r) => r.n);
     const tc = S.d.top_customers;
@@ -2574,7 +2576,7 @@
   ];
   function snapMonth(m, tys) {
     const rs = S.sales.filter((r) => r.m === m && okBr(r.br) && (!tys || tys.includes(r.ty)) && (tys || okTy(r.ty)));
-    const pr = rs.filter((r) => r.src === 'W' || (r.src === 'L' && r.units));
+    const pr = rs.filter((r) => r.src === 'W' || ((r.src === 'L' || r.src === 'C') && r.units));
     const nf = rs.filter((r) => r.src !== 'F');
     const cust = tys ? sum(S.cust.filter((c) => c.m === m && okBr(c.br) && tys.includes(c.ty)), (c) => c.active) : 0;
     return { net: sum(tys ? nf : rs, (r) => r.net), fee: sum(rs.filter((r) => r.src === 'F'), (r) => r.net), units: sum(pr, (r) => r.units), pnet: sum(pr, (r) => r.net), cust };
@@ -2859,7 +2861,7 @@
     RW.rows.filter((r) => okBr(r.br) && okTy(r.ty) && (!pred || pred(r))).forEach((r) => {
       const a = get(r.src === 'F' ? 'fee' : rgOf(r.ty), r.y);
       if (r.src === 'F') a.fee += r.net; else a.net += r.net;
-      if (r.src === 'W' || (r.src === 'L' && r.units)) { a.wnet += r.net; a.units += r.units || 0; a.free += r.free || 0; }
+      if (r.src === 'W' || ((r.src === 'L' || r.src === 'C') && r.units)) { a.wnet += r.net; a.units += r.units || 0; a.free += r.free || 0; }
       if (r.src === 'W' || r.src === 'L') a.cm += r.cm;
     });
     RW.cust.filter((r) => okBr(r.br) && okTy(r.ty) && (!pred || pred(r))).forEach((r) => { get(rgOf(r.ty), r.y).cust += r.n; });

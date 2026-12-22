@@ -7,7 +7,7 @@
 -- $1::date = วันแรกของช่วง (date), $2::date = วันอ้างอิง/วันสุดท้ายของข้อมูล (date)
 -- src: W = ค่าน้ำ+ค่าบริการ (ใบแจ้งหนี้ค่าน้ำ) | L = ค่าน้ำลูกค้ารายใหญ่จากใบแจ้งหนี้ระบบเดิม (INT/IMK) | F = งานขายและบริการอื่น | C = ใบลดหนี้ (ติดลบ)
 -- ใบแจ้งหนี้ระบบเดิมที่นำเข้า record_invoices แล้ว: ใบเดิมใน bill_invoice_fees ถูกเปลี่ยนเลขเป็น -1 (11/12/69) → จับคู่ด้วยเลขที่ตัดเลขต่อท้าย + ผู้ใช้น้ำ + ยอด + วันที่ เพื่อไม่นับซ้ำ
--- ทอท. (22/12/69): ใบลดหนี้ CN2608210001 (BL2607020002 มิ.ย.) และ CN2608210002 (BL2607310219 ก.ค.) มีผลใน TRCloud แต่ WMS สถานะยกเลิก (รอฝ่ายบัญชี) → นับตามวันที่ออกเอกสาร: บิลใบแรกอยู่ มิ.ย./ก.ค. และใส่แถวติดลบของบิลใบแรกที่วันที่ใบลดหนี้ 21/8/69 (หน่วยและเงิน) · ใบลดหนี้ที่ยกเลิกอื่นไม่นับ
+-- ทอท. (22/12/69): ใบลดหนี้ CN2608210001 (BL2607020002 มิ.ย.) และ CN2608210002 (BL2607310219 ก.ค.) มีผลใน TRCloud แต่ WMS สถานะยกเลิก (รอฝ่ายบัญชี) → นับตามวันที่ออกเอกสาร: บิลใบแรกอยู่ มิ.ย./ก.ค. และใส่แถวติดลบของบิลใบแรกที่วันที่ใบลดหนี้ 21/8/69 เป็นใบลดหนี้ (src C) ที่มีหน่วยติดลบ · ใบลดหนี้ที่ยกเลิกอื่นไม่นับ
 with big as (select unnest(array[4, 2438, 1363]) cw),  -- กปภ. AR00C-00029, ทอท. AR00C-02663, อบต.ไม้ขาว/หอถัง (เดิม NT63020004)
 cw as (select c.id, c.branch_id, c.dma_id, case when c.registration_number = 'AR00C-03022' then 'T2.3M5' else split_part(t.name, ' - ', 1) end ty from vw_dash_customer_waters c left join customer_water_types t on t.id = case when c.id = 1363 then 11 else c.type_id end),
 inv as (  -- ตัดแถวซ้ำที่เหมือนกันทุกค่า (เลขเอกสาร ลูกค้า วันที่ ยอด หน่วย) เหลือแถวเดียว
@@ -24,7 +24,12 @@ w as (
          sum(case when i.discount_config ->> 'discount_type' = 'free_units' and coalesce(i.discount, 0) > 0  -- นับน้ำฟรีเฉพาะใบที่มีส่วนลดจริง (ใบระบบเดิม/หอถังมีค่า config ติดมาแต่ไม่ได้ลด)
                   then least(i.water_unit, (i.discount_config ->> 'discount_value')::numeric) else 0 end) free_units,
          sum(i.vat) vat_doc
-  from inv i left join cw on cw.id = i.customer_water_id
+  from inv i left join cw on cw.id = i.customer_water_id where i.id > 0
+  group by 1, 2, 3),
+wc as (  -- แถวติดลบของ ทอท. (id < 0) = ใบลดหนี้ (C) ที่มีหน่วยติดลบ · หน้าเว็บนับหน่วย/ราคาเฉลี่ยของแถว C ที่มีหน่วยด้วย
+  select to_char(i.issue_date, 'YYYY-MM') m, coalesce((select cwb.branch_id from customer_waters cwb join branches bb on bb.id = cwb.branch_id where cwb.id = i.customer_water_id and bb.name in ('ไม้ขาว', 'สาคู')), i.branch_id) branch_id, coalesce(cw.ty, '?') ty, 'C' src,
+         count(*) docs, sum(i.sum + i.sum_service) wat, 0::numeric svc, 0::numeric disc, sum(i.water_unit) units, 0::numeric free_units, sum(i.vat) vat_doc
+  from inv i left join cw on cw.id = i.customer_water_id where i.id < 0
   group by 1, 2, 3),
 l as (
   select to_char(f.bill_date, 'YYYY-MM') m, coalesce((select cwb.branch_id from customer_waters cwb join branches bb on bb.id = cwb.branch_id where cwb.id = f.customer_water_id and bb.name in ('ไม้ขาว', 'สาคู')), f.branch_id, case f.invoice_number when 'BL2611040002' then 1 when 'BL2605230004' then 2 when 'BL2606100002' then 2 end) branch_id,
@@ -49,7 +54,7 @@ c as (
   from vw_dash_credit_notes n left join cw on cw.id = n.customer_water_id
   where coalesce(n.status, '') <> 'cancelled' and not exists (select 1 from record_invoices zi where zi.id = n.record_invoice_id and n.total >= zi.total - 0.01) and n.issue_date between $1::date and $2::date
   group by 1, 2, 3),
-u as (select * from w union all select * from l union all select * from f union all select * from c)
+u as (select * from w union all select * from wc union all select * from l union all select * from f union all select * from c)
 select json_build_object('ds', 'sales_cube',
   'cols', json_build_array('m','br','ty','src','docs','wat','svc','disc','net','units','free','vat'),
   'rows', json_agg(json_build_array(u.m, coalesce(b.name, 'ไม่ระบุ'), u.ty, u.src, u.docs,

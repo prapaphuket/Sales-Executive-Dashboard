@@ -28,7 +28,7 @@ inc = sum(r['net'] + r['vat'] for r in sep)
 disc = sum(r['disc'] for r in sep)
 chk('ก.ย. 69 ยอดรวม VAT (net+vat) vs ยอดใบแจ้งหนี้ตามรายงาน + หอถัง ม.5 คีย์ย้อนหลัง', inc, 4465411.00 + 37423.25, 1000, f'ต่างเพราะ WMS-307: ส่วนลดในใบแจ้งหนี้รวม VAT แต่ VAT ไม่ถูกลด (ส่วนลดไม่รวม VAT ก.ย. = {disc:,.2f})')
 dm = D('moo_monthly')
-wnet = sum(r['net'] for r in sr if r['src'] == 'W')
+wnet = sum(r['net'] for r in sr if r['src'] == 'W' or (r['src'] == 'C' and r['units']))  # C ที่มีหน่วย = ใบลดหนี้ ทอท. (22/12/69) ซึ่ง moo_monthly หักไว้ในค่าน้ำแล้ว
 chk('ยอดค่าน้ำตามหมู่ = ยอดใบแจ้งหนี้ค่าน้ำ (W)', sum(r[5] for r in dm['rows']), wnet, 0.5)
 chk('หน่วยน้ำตามหมู่ = หน่วยรวม', sum(r[6] for r in dm['rows']), s['check']['units'], 0.5 * len(dm['rows']) ** 0.5 + 1, 'หน่วยมีทศนิยม ปัดรายแถว')
 co = D('collections')
