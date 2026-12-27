@@ -46,6 +46,15 @@ for r in tr[:15]:
 tw = tc['window']
 m12 = [r for r in sr if tw[0][:7] <= r['m'] <= tw[1][:7]]
 chk('ยอดขาย 12 เดือนที่ใช้จัดอันดับลูกค้า vs sales_cube ช่วงเดียวกัน (ไม่รวมงานขาย F)', tc['total_net'], sum(r['net'] for r in m12 if r['src'] != 'F'), 1.0, f"การจัดอันดับลูกค้าใช้ค่าน้ำ+บริการ−ส่วนลด−ใบลดหนี้ ไม่รวมงานขาย F {sum(r['net'] for r in m12 if r['src']=='F'):,.2f} บาท")
+ct = D('cust_txn'); cm = D('cust_months'); fl = lambda t: [float(x) if x not in ('', 'L') else 0 for x in t.split(',')]
+cube = collections.defaultdict(float); cus = collections.defaultdict(float); cu = 0
+for r in sr:
+    if r['m'] <= ct['months'][-1]: cube[(r['m'], r['br'], r['ty'])] += r['net']; cu += r['units'] or 0
+for r in R(ct):
+    for m, a, b in zip(ct['months'], fl(r['w']), fl(r['x'])): cus[(m, r['br'], r['ty'])] += a + b
+chk('ตารางลูกค้าทั้งหมด: รายได้สุทธิรวม vs sales_cube', sum(cus.values()), sum(cube.values()), 0.5, 'ถึงเดือนเต็มล่าสุด')
+chk('ตารางลูกค้าทั้งหมด: ส่วนต่างสูงสุดต่อช่อง (เดือน × สาขา × ประเภท)', max(abs(cube[k] - cus[k]) for k in set(cube) | set(cus)), 0, 0.05)
+chk('ตารางลูกค้าทั้งหมด: หน่วยน้ำรวม vs sales_cube', sum(x for r in R(cm) for m, x in zip(cm['months'], fl(r['u'])) if m >= ct['months'][0]), cu, 0.5 * len(sr) ** 0.5 + 1)
 ch = D('cohort'); cr = R(ch)
 wv = sum(r['net'] + r['vat'] for r in sr if r['src'] == 'W' and r['m'] >= '2026-03')
 chk('รุ่นใบแจ้งหนี้ (มี.ค.–พ.ย. 69): ยอดแจ้งหนี้ cohort vs net+vat ของ W', sum(r['billed'] for r in cr), wv, 20000, 'ต่างจาก WMS-307 (VAT ส่วนลด) ซึ่งเป็นยอดเล็ก')
