@@ -2377,17 +2377,19 @@
       { id: 'moo', h: 'หมู่', g: (r) => r.moo, c: 'nw', s: (r) => mooNum(r.moo) }, { id: 'ty', h: 'ประเภท', g: (r) => TY_NAME[r.ty] || (r.ty === '?' ? 'ไม่ระบุ' : r.ty), c: 'nw' }];
     const num = (id, h, g, k, o = {}) => ({ id, h, g, n: 1, k, ...o });
     const build = () => {
-      const q = TXN.q.trim().toLowerCase(), src = q ? all.filter((r) => r.key.includes(q)) : all;
+      const q = TXN.q.trim().toLowerCase(), hit = q ? all.filter((r) => r.key.includes(q)) : all;
+      // ดูหน่วยน้ำ/ค่าน้ำ = เฉพาะแถวที่มีบิลค่าน้ำ · แถวที่มีแต่งานขายหรือบริการแสดงใน "รายได้สุทธิ" และ "ทีละรายการ" (27/12/69)
+      const src = TXN.view === 'cust' && TXN.met !== 'n' ? hit.filter((r) => r.tw != null || r.tu != null) : hit, hid = hit.length - src.length;
       if (TXN.view === 'line') {
         const rows = src.flatMap((r) => ms.map((m, i) => (r.n[i] == null ? null : { reg: r.reg, name: r.name, br: r.br, moo: r.moo, ty: r.ty, m, u: r.u[i], w: r.w[i], x: r.x[i], n: r.n[i], L: r.L[i] })).filter(Boolean));
-        return { src, rows, def: { id: 'm', d: -1 }, cols: [...base.slice(0, 2), { id: 'm', h: 'เดือน', g: (r) => mLabel(r.m), s: (r) => r.m, c: 'nw' }, ...base.slice(2),
+        return { src, hid, rows, def: { id: 'm', d: -1 }, cols: [...base.slice(0, 2), { id: 'm', h: 'เดือน', g: (r) => mLabel(r.m), s: (r) => r.m, c: 'nw' }, ...base.slice(2),
           num('u', 'ลบ.ม.', (r) => r.u, 'u', { L: (r) => r.L }), num('w', 'ค่าน้ำ (บาท)', (r) => r.w, 'b'), num('x', 'ค่าบริการ/งานขาย/ส่วนลด/ลดหนี้ (บาท)', (r) => r.x, 'b'), num('n', 'รายได้สุทธิ (บาท)', (r) => r.n, 'b')] };
       }
       const U = 'u' === TXN.met || TXN.met === 'uw', W = 'w' === TXN.met || TXN.met === 'uw', N = TXN.met === 'n', two = TXN.met === 'uw', cols = base.slice();
       const grp = (id, lb, u, w, n, L) => { if (U) cols.push(num(id + 'u', two ? lb + '<br>ลบ.ม.' : lb, u, 'u', { L, gs: 1 })); if (W) cols.push(num(id + 'w', two ? lb + '<br>ค่าน้ำ (บาท)' : lb, w, 'b', { gs: !two })); if (N) cols.push(num(id + 'n', lb, n, 'b', { gs: 1 })); };
       grp('t', 'รวม', (r) => r.tu, (r) => r.tw, (r) => r.tn);
       ms.forEach((m, i) => grp(m, mLabel(m), (r) => r.u[i], (r) => r.w[i], (r) => r.n[i], (r) => r.L[i]));
-      return { src, rows: src.slice(), def: { id: N ? 'tn' : W ? 'tw' : 'tu', d: -1 }, cols };
+      return { src, hid, rows: src.slice(), def: { id: N ? 'tn' : W ? 'tw' : 'tu', d: -1 }, cols };
     };
     const sorted = (B) => {
       const c = TXN.sort && B.cols.find((x) => x.id === TXN.sort.id), so = c ? TXN.sort : B.def, col = c || B.cols.find((x) => x.id === so.id), g = col.s || col.g;
@@ -2401,13 +2403,13 @@
       const a = TXN.page * TXN.size, show = B.rows.slice(a, a + TXN.size), wrap = $('t-txn').querySelector('.tbl-wrap'), sl = wrap ? wrap.scrollLeft : 0;
       const cls = (c) => [c.n && 'n', c.c, c.gs && 'gs'].filter(Boolean).join(' '), fm = (c, v) => (v == null ? '–' : c.k === 'u' ? int(v) : baht(v));
       $('txn-met').hidden = TXN.view === 'line';
-      $('t-txn').innerHTML = !B.rows.length ? '<div class="state">ไม่พบลูกค้าตามตัวกรองหรือคำค้น</div>' : `<div class="tbl-wrap" tabindex="0" role="region" aria-label="ตารางลูกค้าทั้งหมด รายเดือน"><table class="t txn"><thead><tr>${B.cols.map((c) => `<th scope="col" class="${cls(c)}" aria-sort="${B.so.id === c.id ? (B.so.d > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" data-so="${c.id}">${c.h}${B.so.id === c.id ? (B.so.d > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}</tr></thead>
+      $('t-txn').innerHTML = !B.rows.length ? `<div class="state">${B.hid ? 'ลูกค้าที่ค้นหาไม่มีบิลค่าน้ำในช่วงนี้ มีเฉพาะงานขายหรือบริการ · กด "รายได้สุทธิ" เพื่อดูยอด' : 'ไม่พบลูกค้าตามตัวกรองหรือคำค้น'}</div>` : `<div class="tbl-wrap" tabindex="0" role="region" aria-label="ตารางลูกค้าทั้งหมด รายเดือน"><table class="t txn"><thead><tr>${B.cols.map((c) => `<th scope="col" class="${cls(c)}" aria-sort="${B.so.id === c.id ? (B.so.d > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" data-so="${c.id}">${c.h}${B.so.id === c.id ? (B.so.d > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}</tr></thead>
         <tbody>${show.map((r) => `<tr>${B.cols.map((c) => { const v = c.g(r); return `<td class="${cls(c)}"${c.id === 'name' ? ` title="${esc(v)}"` : ''}>${c.n ? (v == null && c.L && c.L(r) ? '*' : fm(c, v)) : esc(v || '–')}</td>`; }).join('')}</tr>`).join('')}</tbody>
         <tfoot><tr>${B.cols.map((c, i) => `<td class="${cls(c)}">${c.n ? fm(c, tot(B, c)) : i === 0 ? 'รวมทุกแถว' : i === 1 ? `${int(B.rows.length)} ${TXN.view === 'line' ? 'รายการ' : 'แถว'}` : ''}</td>`).join('')}</tr></tfoot></table></div>`;
       const nw = $('t-txn').querySelector('.tbl-wrap'); if (nw) nw.scrollLeft = sl;
       $('txn-pg').innerHTML = B.rows.length ? `<span>แถวที่ ${int(a + 1)}–${int(a + show.length)} จาก ${int(B.rows.length)} · ${int(new Set(B.src.filter((r) => r.reg).map((r) => r.reg)).size)} ทะเบียน</span><button type="button" class="btn ghost small" data-pg="-1"${TXN.page ? '' : ' disabled'}>ก่อนหน้า</button><span>หน้า ${int(TXN.page + 1)} / ${int(np)}</span><button type="button" class="btn ghost small" data-pg="1"${TXN.page < np - 1 ? '' : ' disabled'}>ถัดไป</button>` : '';
       const hasL = all.some((r) => r.L.some(Boolean));
-      $('txn-foot').innerHTML = ['ค่าน้ำ = ก่อนหักส่วนลด · รายได้สุทธิ = ค่าน้ำ + ค่าบริการ + งานขาย − ส่วนลด − ใบลดหนี้', '– = ไม่มีเอกสารในเดือนนั้น', hasL && '* = บิลระบบเดิม ไม่มีข้อมูลหน่วยน้ำ', 'ลูกค้าที่เคยอยู่คนละประเภทหรือสาขาแยกเป็นคนละแถว',
+      $('txn-foot').innerHTML = ['ค่าน้ำ = ก่อนหักส่วนลด · รายได้สุทธิ = ค่าน้ำ + ค่าบริการ + งานขาย − ส่วนลด − ใบลดหนี้', B.hid && `ไม่แสดง ${int(B.hid)} แถวที่ไม่มีบิลค่าน้ำ (มีเฉพาะงานขายหรือบริการ เช่น ค่าติดตั้ง) ดูได้ที่ "รายได้สุทธิ"`, TXN.view === 'cust' && TXN.met !== 'n' ? '– = ไม่มีบิลค่าน้ำในเดือนนั้น · 0 = มีบิลแต่ไม่ได้ใช้น้ำ' : '– = ไม่มีเอกสารหรือไม่มียอดในเดือนนั้น', hasL && '* = บิลระบบเดิม ไม่มีข้อมูลหน่วยน้ำ', 'ลูกค้าที่เคยอยู่คนละประเภทหรือสาขาแยกเป็นคนละแถว',
         okTy('T3.1') && ms.includes('2026-08') && 'ทอท. ส.ค. 69 หักใบลดหนี้ 2 ใบในค่าน้ำแล้ว', S.f.moo && 'กรองหมู่: ตารางนี้รวมงานขายและใบลดหนี้ของลูกค้าในหมู่ด้วย ยอดจึงอาจไม่เท่าการ์ดด้านบน', rtList(S.f.rt).length && 'ตัวกรองประเภทรายได้ไม่มีผลกับตารางนี้'].filter(Boolean).join(' · ');
       $('t-txn').querySelectorAll('[data-so]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.so, c = B.cols.find((x) => x.id === id); TXN.sort = { id, d: B.so.id === id ? -B.so.d : c.n || id === 'm' ? -1 : 1 }; TXN.page = 0; draw(); const f = $('t-txn').querySelector(`[data-so="${id}"]`); if (f) f.focus({ preventScroll: true }); }));
       $('txn-pg').querySelectorAll('[data-pg]').forEach((b) => b.addEventListener('click', () => { TXN.page += +b.dataset.pg; draw(); const t = $('t-txn').querySelector('.tbl-wrap'); if (t) t.scrollTop = 0; }));
