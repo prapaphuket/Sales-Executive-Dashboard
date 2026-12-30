@@ -2,6 +2,7 @@
 --   ใช้คู่กับ 18_cust_months (หน่วยน้ำ) โดยหน้าเว็บจับคู่ด้วย reg + สาขา + ประเภท
 -- ช่วงข้อมูล = $1 ถึงสิ้นเดือนก่อนวันอ้างอิง $2 · months = รายชื่อเดือนเรียงตามช่อง w และ x
 -- w = ค่าน้ำก่อน VAT ก่อนส่วนลด (W + L + ใบลดหนี้ ทอท. ที่มีหน่วย) · x = รายการอื่นที่ทำให้เป็นรายได้สุทธิ (ค่าบริการ + งานขาย F − ส่วนลด + ใบลดหนี้ C) · รายได้สุทธิ = w + x
+-- f = ปริมาณน้ำฟรี (ลบ.ม.) เฉพาะเดือนที่มี รูปแบบ ลำดับเดือน:หน่วย คั่นด้วย , (ลำดับเริ่มที่ 0 ตาม months) · ปริมาณขาย = หน่วยน้ำ − f · ฝ่ายกลยุทธ์ขอ 30/12/69
 --   ค่าต่อเดือนคั่นด้วย , · ว่าง = ไม่มีเอกสาร (w) หรือเป็น 0 (x)
 -- กติกาเอกสาร สาขา ประเภท หมู่ เหมือน 13_revenue_groups ทุกข้อ (แก้ที่นั่นต้องแก้ที่นี่ด้วย รวมข้อยกเว้น ทอท. 22/12/69) → ผลรวมสุทธิต้องเท่ากับ 01_sales_cube (ตรวจใน scripts/validate.py)
 -- reg ว่าง = ใบแจ้งหนี้งานขายที่ไม่ผูกทะเบียนผู้ใช้น้ำ
@@ -49,16 +50,18 @@ u as (
 g as (
   select u.cwid, coalesce(b.name, 'ไม่ระบุ') br, coalesce(case when u.off then 'T2' when u.cwid = 4 then 'T2.2' when u.cwid = 2438 then 'T3.1' when u.cwid = 1363 and u.src = 'L' then 'T2.3' else cw.ty end, '?') ty, to_char(u.d, 'YYYY-MM') m,
          sum(u.wat) filter (where u.src in ('W', 'L') or (u.src = 'C' and u.units is not null)) w,
-         sum(u.svc - u.disc + case when u.src in ('W', 'L') or (u.src = 'C' and u.units is not null) then 0 else u.wat end) x
+         sum(u.svc - u.disc + case when u.src in ('W', 'L') or (u.src = 'C' and u.units is not null) then 0 else u.wat end) x,
+         sum(u.free) f
   from u left join cw on cw.id = u.cwid left join branches b on b.id = u.branch_id group by 1, 2, 3, 4),
 k as (select distinct cwid, br, ty from g),
 agg as (
   select k.cwid, k.br, k.ty, string_agg(coalesce(trim_scale(round(g.w, 2))::text, ''), ',' order by mon.i) w,
-         string_agg(coalesce(trim_scale(nullif(round(g.w + g.x, 2) - round(g.w, 2), 0))::text, case when g.w is null then trim_scale(nullif(round(g.x, 2), 0))::text end, ''), ',' order by mon.i) x
+         string_agg(coalesce(trim_scale(nullif(round(g.w + g.x, 2) - round(g.w, 2), 0))::text, case when g.w is null then trim_scale(nullif(round(g.x, 2), 0))::text end, ''), ',' order by mon.i) x,
+         coalesce(string_agg((mon.i - 1) || ':' || trim_scale(g.f), ',' order by mon.i) filter (where g.f <> 0), '') f
   from k cross join mon left join g on g.cwid is not distinct from k.cwid and g.br = k.br and g.ty = k.ty and g.m = mon.m group by 1, 2, 3)
 select json_build_object('ds', 'cust_txn',
   'months', (select json_agg(m order by i) from mon),
-  'cols', json_build_array('reg', 'name', 'br', 'ty', 'moo', 'w', 'x'),
-  'rows', (select json_agg(json_build_array(coalesce(cw.reg, ''), coalesce(cw.nm, '–'), a.br, a.ty, coalesce(cw.moo, 'ไม่ระบุหมู่'), a.w, a.x) order by cw.reg, a.ty)
+  'cols', json_build_array('reg', 'name', 'br', 'ty', 'moo', 'w', 'x', 'f'),
+  'rows', (select json_agg(json_build_array(coalesce(cw.reg, ''), coalesce(cw.nm, '–'), a.br, a.ty, coalesce(cw.moo, 'ไม่ระบุหมู่'), a.w, a.x, a.f) order by cw.reg, a.ty)
            from agg a left join cw on cw.id = a.cwid),
-  'check', (select json_build_object('w', round(sum(w), 2), 'net', round(sum(coalesce(w, 0) + x), 2)) from g));
+  'check', (select json_build_object('w', round(sum(w), 2), 'net', round(sum(coalesce(w, 0) + x), 2), 'free', sum(f)) from g));
