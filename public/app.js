@@ -453,10 +453,10 @@
       if (!on) { if (box) box.remove(); return; }
       if (!t) return;
       const fmt = t.unit === 'u' ? int : t.unit === 'p' ? pct : t.unit === 'p2' ? ((v) => (v == null ? '–' : nf2.format(v))) : baht;
-      const cols = [{ h: '', k: 'c' }].concat(t.series.map((s, i) => ({ h: esc(s.name), n: 1, f: (r) => fmt(r.v[i]) })));
+      const cols = [{ h: '', k: 'c', nw: 1 }].concat(t.series.map((s, i) => ({ h: esc(s.name), n: 1, f: (r) => fmt(r.v[i]) })));
       const rows = t.cats.map((c, j) => ({ c, v: t.series.map((s) => s.data[j]) }));
       box = document.createElement('div'); box.className = 'alt-table'; box.style.marginTop = '10px';
-      box.innerHTML = table(cols, rows);
+      box.innerHTML = table(cols, rows) + (t.note ? `<div class="small muted" style="margin-top:6px">${esc(t.note)}</div>` : '');
       cardEl.insertBefore(box, cardEl.querySelector('.card-foot'));
     }));
     root.querySelectorAll('[data-csv]').forEach((b) => b.addEventListener('click', () => {
@@ -2295,7 +2295,14 @@
       ['ใบลดหนี้', C.neutral, (m) => agg(m, m).cn, 'water'],
     ].filter((x) => !rtSel.length || rtSel.includes(x[3])).map(([name, color, f]) => ({ name, type: 'bar', stack: 'c', barMaxWidth: 34, itemStyle: barStyle(color), data: months.map((m) => round2(f(m))) }));
     chart($('ch-comp'), { legend: { ...chartLegend(), type: 'scroll' }, xAxis: catAxis(months.map((m) => mLabel(m) + (m === LOSS_M || (tankMark(m) && okHT()) ? ' ⚠' : ''))), yAxis: valAxis(), series: comp, tooltip: { ...chartTT(), formatter: ttMoney() } });
-    chartTable('c-comp', months.map(mLabel), comp.map((s) => ({ name: s.name, data: s.data })));
+    // ตาราง: เพิ่มช่องค่าน้ำหลังหักน้ำฟรี ต่อจากค่าน้ำ (ฝ่ายกลยุทธ์ขอ 30/12/69) · มูลค่าน้ำฟรีจาก cust_txn ตามตัวกรองเดียวกัน · เป็นช่องเทียบ ไม่อยู่ในกราฟและไม่บวกเข้ารายได้สุทธิ · เดือนที่ยังไม่เต็มไม่มีข้อมูล = –
+    const compT = comp.map((s) => ({ name: s.name, data: s.data })), wi = compT.findIndex((s) => s.name === 'ค่าน้ำ');
+    if (S.txNet && wi >= 0) {
+      const fx = S.tx.filter((r) => okBr(r.br) && okTy(r.ty) && okMoo(r.br, r.moo));
+      compT.splice(wi + 1, 0, { name: 'ค่าน้ำหลังหักน้ำฟรี', data: months.map((m, j) => { const i = S.txMonths.indexOf(m); return i < 0 ? null : round2(compT[wi].data[j] - sum(fx, (r) => r.fb[i] || 0)); }) });
+    }
+    chartTable('c-comp', months.map(mLabel), compT);
+    if (S.txNet && wi >= 0) tableStore['c-comp'].note = 'ค่าน้ำหลังหักน้ำฟรี = ค่าน้ำ − มูลค่าน้ำฟรีตามบิล ใช้คู่กับปริมาณขาย (ลบ.ม.) · เป็นช่องเทียบ ไม่ต้องบวกซ้ำ เพราะน้ำฟรีรวมอยู่ในช่องส่วนลดแล้ว · ยังไม่หักใบลดหนี้';
     const us = [
       { name: 'ปริมาณขาย', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.navy), data: months.map((m) => { const a = agg(m, m); return a.units - a.free; }) },
       { name: 'ปริมาณน้ำฟรี', type: 'bar', stack: 'u', barMaxWidth: 34, itemStyle: barStyle(C.sky), data: months.map((m) => agg(m, m).free) },
