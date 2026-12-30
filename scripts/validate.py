@@ -62,6 +62,12 @@ for r in R(ct):
     for p in filter(None, r['f'].split(',')): i, v = p.split(':'); fr[(ct['months'][int(i)], r['br'], r['ty'])] += float(v)
 chk('ตารางลูกค้าทั้งหมด: ปริมาณน้ำฟรีรวม vs sales_cube', sum(fr.values()), sum(fc.values()), 0.5)
 chk('ตารางลูกค้าทั้งหมด: น้ำฟรีส่วนต่างสูงสุดต่อช่อง', max(abs(fr[k] - fc[k]) for k in set(fr) | set(fc)), 0, 0.05)
+# มูลค่าน้ำฟรีต้องไม่เกินค่าน้ำของเดือนนั้น และทุกเดือนที่มีหน่วยน้ำฟรีต้องมีมูลค่า
+bad = 0
+for r in R(ct):
+    w, f, fb = fl(r['w']), dict(p.split(':') for p in r['f'].split(',') if p), dict(p.split(':') for p in r['fb'].split(',') if p)
+    bad += sum(1 for i, v in fb.items() if float(v) <= 0 or float(v) > w[int(i)] + 0.005) + len(set(f) - set(fb))
+chk('ตารางลูกค้าทั้งหมด: มูลค่าน้ำฟรีเกินค่าน้ำ หรือมีหน่วยฟรีแต่ไม่มีมูลค่า (ช่อง)', bad, 0, 0)
 ch = D('cohort'); cr = R(ch)
 wv = sum(r['net'] + r['vat'] for r in sr if r['src'] == 'W' and r['m'] >= '2026-03')
 chk('รุ่นใบแจ้งหนี้ (มี.ค.–พ.ย. 69): ยอดแจ้งหนี้ cohort vs net+vat ของ W', sum(r['billed'] for r in cr), wv, 20000, 'ต่างจาก WMS-307 (VAT ส่วนลด) ซึ่งเป็นยอดเล็ก')

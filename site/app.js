@@ -130,7 +130,9 @@
     S.txMonths = d.cust_txn ? d.cust_txn.months : [];
     { const ck = new Map(S.cm.map((r) => [[r.reg, r.br, r.ty].join('|'), r.u])), nums = (t) => t.split(',').map((v) => (v === '' ? null : +v));
       S.txFree = !!d.cust_txn && d.cust_txn.cols.includes('f');  // f = น้ำฟรี "ลำดับเดือน:หน่วย,..." · Snapshot รุ่นก่อน 30/12/69 ไม่มี
-      S.tx = d.cust_txn ? rowsOf(d.cust_txn).map((r) => ({ ...r, fr: Object.fromEntries((r.f || '').split(',').filter(Boolean).map((p) => p.split(':').map(Number))), name: r.reg ? r.name : 'งานขายที่ไม่ผูกทะเบียนผู้ใช้น้ำ', w: nums(r.w), x: nums(r.x), uk: ck.get([r.reg, r.br, r.ty].join('|')) || null })) : []; }
+      S.txNet = !!d.cust_txn && d.cust_txn.cols.includes('fb');  // fb = มูลค่าน้ำฟรีก่อน VAT "ลำดับเดือน:บาท,..." · ค่าน้ำหลังหักน้ำฟรี = w − fb
+      const sp = (t) => Object.fromEntries((t || '').split(',').filter(Boolean).map((p) => p.split(':').map(Number)));
+      S.tx = d.cust_txn ? rowsOf(d.cust_txn).map((r) => ({ ...r, fr: sp(r.f), fb: sp(r.fb), name: r.reg ? r.name : 'งานขายที่ไม่ผูกทะเบียนผู้ใช้น้ำ', w: nums(r.w), x: nums(r.x), uk: ck.get([r.reg, r.br, r.ty].join('|')) || null })) : []; }
     S.asofMonth = S.asof.slice(0, 7);
     // ---- ทำความสะอาด/เสริมข้อมูล ----
     // 1) นาเตย = ชื่อสาขาไม้ขาวในระบบเดิม -> รวมเป็นไม้ขาว
@@ -2357,7 +2359,7 @@
   const TXN_MET = [['uw', 'หน่วยน้ำ + ค่าน้ำ'], ['u', 'หน่วยน้ำ'], ['w', 'ค่าน้ำ'], ['n', 'รายได้สุทธิ']];
   function txnCard() {
     const seg = (a, k, list, lb) => `<div class="seg2 sm" role="group" aria-label="${lb}">${list.map(([v, t]) => `<button type="button" data-${a}="${v}" aria-pressed="${TXN[k] === v}">${t}</button>`).join('')}</div>`;
-    return card('c-txn', 'ลูกค้าทั้งหมด รายเดือน', 'ทุกทะเบียนผู้ใช้น้ำ · ลบ.ม. และบาทเต็มหน่วย ไม่รวม VAT · เดือนตามวันที่ออกเอกสาร · คลิกหัวคอลัมน์เพื่อเรียงลำดับ<br><b>หมายเหตุ: หน่วยน้ำในตารางนี้รวมปริมาณน้ำฟรีแล้ว</b> (ลบ.ม. = น้ำฟรี + ขาย) และค่าน้ำเป็นยอดก่อนหักส่วนลดน้ำฟรี (มุมมองรายได้สุทธิหักส่วนลดแล้ว)', 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า · หมู่ (ประเภทรายได้ไม่มีผล)',
+    return card('c-txn', 'ลูกค้าทั้งหมด รายเดือน', 'ทุกทะเบียนผู้ใช้น้ำ · ลบ.ม. และบาทเต็มหน่วย ไม่รวม VAT · เดือนตามวันที่ออกเอกสาร · คลิกหัวคอลัมน์เพื่อเรียงลำดับ<br>' + (S.txNet ? '<b>หมายเหตุ: ลบ.ม. = น้ำฟรี + ขาย</b> · ใช้ให้ถูกคู่: <b>ขาย (ลบ.ม.) คู่กับ ค่าน้ำหลังหักน้ำฟรี</b> · ลบ.ม. คู่กับ ค่าน้ำก่อนหักน้ำฟรี' : '<b>หมายเหตุ: หน่วยน้ำในตารางนี้รวมปริมาณน้ำฟรีแล้ว</b> (ลบ.ม. = น้ำฟรี + ขาย) และค่าน้ำเป็นยอดก่อนหักส่วนลดน้ำฟรี (มุมมองรายได้สุทธิหักส่วนลดแล้ว)'), 'ช่วงเดือน · สาขา (ตำบล) · ประเภทลูกค้า · หมู่ (ประเภทรายได้ไม่มีผล)',
       `<div class="txn-bar">${seg('txv', 'view', [['cust', 'รายลูกค้า × เดือน'], ['line', 'ทีละรายการ']], 'รูปแบบตาราง')}<span id="txn-met">${seg('txm', 'met', TXN_MET, 'ตัวเลขที่แสดง')}</span>
         <input type="search" id="txn-q" placeholder="ค้นหาทะเบียนหรือชื่อลูกค้า" aria-label="ค้นหาทะเบียนหรือชื่อลูกค้า" value="${esc(TXN.q)}"></div><div id="t-txn"></div><div class="txn-pg" id="txn-pg"></div>`,
       { tools: '<button type="button" class="btn ghost small" id="txn-csv" title="ดาวน์โหลดทุกแถวตามตัวกรองและคำค้น ไม่ใช่เฉพาะหน้าที่เห็น">CSV ทุกแถว</button>', foot: '<span id="txn-foot"></span>' });
@@ -2373,7 +2375,8 @@
       const w = ti.map((i) => r.w[i]), x = ti.map((i) => r.x[i]), raw = ci.map((i) => (r.uk && i >= 0 ? r.uk[i] : null));
       const u = raw.map((v) => (v === 'L' ? null : v)), n = w.map((v, i) => (v == null && x[i] == null ? null : round2((v || 0) + (x[i] || 0))));
       const f = u.map((v, i) => (v == null ? null : r.fr[ti[i]] || 0)), sd = u.map((v, i) => (v == null ? null : v - f[i]));  // ขาย = หน่วยน้ำ − น้ำฟรี
-      return { reg: r.reg, name: r.name, br: r.br, ty: r.ty, moo: r.moo, w, x, u, n, f, sd, tf: add(f), ts: add(sd), L: raw.map((v) => v === 'L'), has: w.some((v) => v != null) || x.some((v) => v != null), tu: add(u), tw: add(w), tn: add(n), key: (r.reg + ' ' + r.name).toLowerCase() };
+      const k = w.map((v, i) => (v == null ? null : round2(v - (r.fb[ti[i]] || 0))));  // ค่าน้ำหลังหักน้ำฟรี
+      return { reg: r.reg, name: r.name, br: r.br, ty: r.ty, moo: r.moo, w, x, u, n, f, sd, k, tf: add(f), ts: add(sd), tk: add(k), L: raw.map((v) => v === 'L'), has: w.some((v) => v != null) || x.some((v) => v != null), tu: add(u), tw: add(w), tn: add(n), key: (r.reg + ' ' + r.name).toLowerCase() };
     }).filter((r) => r.has);
     const base = [{ id: 'reg', h: 'ทะเบียน', g: (r) => r.reg, c: 's1 nw' }, { id: 'name', h: 'ชื่อลูกค้า', g: (r) => r.name, c: 's2 name' }, { id: 'br', h: 'สาขา', g: (r) => r.br, c: 'nw' },
       { id: 'moo', h: 'หมู่', g: (r) => r.moo, c: 'nw', s: (r) => mooNum(r.moo) }, { id: 'ty', h: 'ประเภท', g: (r) => TY_NAME[r.ty] || (r.ty === '?' ? 'ไม่ระบุ' : r.ty), c: 'nw' }];
@@ -2383,14 +2386,14 @@
       // ดูหน่วยน้ำ/ค่าน้ำ = เฉพาะแถวที่มีบิลค่าน้ำ · แถวที่มีแต่งานขายหรือบริการแสดงใน "รายได้สุทธิ" และ "ทีละรายการ" (27/12/69)
       const src = TXN.view === 'cust' && TXN.met !== 'n' ? hit.filter((r) => r.tw != null || r.tu != null) : hit, hid = hit.length - src.length;
       if (TXN.view === 'line') {
-        const rows = src.flatMap((r) => ms.map((m, i) => (r.n[i] == null ? null : { reg: r.reg, name: r.name, br: r.br, moo: r.moo, ty: r.ty, m, u: r.u[i], f: r.f[i], sd: r.sd[i], w: r.w[i], x: r.x[i], n: r.n[i], L: r.L[i] })).filter(Boolean));
+        const rows = src.flatMap((r) => ms.map((m, i) => (r.n[i] == null ? null : { reg: r.reg, name: r.name, br: r.br, moo: r.moo, ty: r.ty, m, u: r.u[i], f: r.f[i], sd: r.sd[i], w: r.w[i], k: r.k[i], x: r.x[i], n: r.n[i], L: r.L[i] })).filter(Boolean));
         return { src, hid, rows, def: { id: 'm', d: -1 }, cols: [...base.slice(0, 2), { id: 'm', h: 'เดือน', g: (r) => mLabel(r.m), s: (r) => r.m, c: 'nw' }, ...base.slice(2),
-          num('u', 'ลบ.ม.', (r) => r.u, 'u', { L: (r) => r.L }), ...(S.txFree ? [num('f', 'น้ำฟรี (ลบ.ม.)', (r) => r.f, 'u', { L: (r) => r.L }), num('sd', 'ขาย (ลบ.ม.)', (r) => r.sd, 'u', { L: (r) => r.L })] : []), num('w', 'ค่าน้ำ (บาท)', (r) => r.w, 'b'), num('x', 'ค่าบริการ/งานขาย/ส่วนลด/ลดหนี้ (บาท)', (r) => r.x, 'b'), num('n', 'รายได้สุทธิ (บาท)', (r) => r.n, 'b')] };
+          num('u', 'ลบ.ม.', (r) => r.u, 'u', { L: (r) => r.L }), ...(S.txFree ? [num('f', 'น้ำฟรี (ลบ.ม.)', (r) => r.f, 'u', { L: (r) => r.L }), num('sd', 'ขาย (ลบ.ม.)', (r) => r.sd, 'u', { L: (r) => r.L })] : []), num('w', S.txNet ? 'ค่าน้ำก่อนหักน้ำฟรี (บาท)' : 'ค่าน้ำ (บาท)', (r) => r.w, 'b'), ...(S.txNet ? [num('k', 'ค่าน้ำหลังหักน้ำฟรี (บาท)', (r) => r.k, 'b')] : []), num('x', 'ค่าบริการ/งานขาย/ส่วนลด/ลดหนี้ (บาท)', (r) => r.x, 'b'), num('n', 'รายได้สุทธิ (บาท)', (r) => r.n, 'b')] };
       }
-      const U = 'u' === TXN.met || TXN.met === 'uw', W = 'w' === TXN.met || TXN.met === 'uw', N = TXN.met === 'n', two = TXN.met === 'uw' || (U && S.txFree), cols = base.slice();
-      const grp = (id, lb, u, w, n, L, f, sd) => { if (U) cols.push(num(id + 'u', two ? lb + '<br>ลบ.ม.' : lb, u, 'u', { L, gs: 1 })); if (U && S.txFree) cols.push(num(id + 'f', lb + '<br>น้ำฟรี (ลบ.ม.)', f, 'u', { L }), num(id + 's', lb + '<br>ขาย (ลบ.ม.)', sd, 'u', { L })); if (W) cols.push(num(id + 'w', two ? lb + '<br>ค่าน้ำ (บาท)' : lb, w, 'b', { gs: !two })); if (N) cols.push(num(id + 'n', lb, n, 'b', { gs: 1 })); };
-      grp('t', 'รวม', (r) => r.tu, (r) => r.tw, (r) => r.tn, null, (r) => r.tf, (r) => r.ts);
-      ms.forEach((m, i) => grp(m, mLabel(m), (r) => r.u[i], (r) => r.w[i], (r) => r.n[i], (r) => r.L[i], (r) => r.f[i], (r) => r.sd[i]));
+      const U = 'u' === TXN.met || TXN.met === 'uw', W = 'w' === TXN.met || TXN.met === 'uw', N = TXN.met === 'n', two = TXN.met === 'uw' || (U && S.txFree) || (W && S.txNet), cols = base.slice();
+      const grp = (id, lb, u, w, n, L, f, sd, k) => { if (U) cols.push(num(id + 'u', two ? lb + '<br>ลบ.ม.' : lb, u, 'u', { L, gs: 1 })); if (U && S.txFree) cols.push(num(id + 'f', lb + '<br>น้ำฟรี (ลบ.ม.)', f, 'u', { L }), num(id + 's', lb + '<br>ขาย (ลบ.ม.)', sd, 'u', { L })); if (W) cols.push(num(id + 'w', two ? lb + (S.txNet ? '<br>ค่าน้ำก่อนหักน้ำฟรี (บาท)' : '<br>ค่าน้ำ (บาท)') : lb, w, 'b', { gs: !U })); if (W && S.txNet) cols.push(num(id + 'k', lb + '<br>ค่าน้ำหลังหักน้ำฟรี (บาท)', k, 'b')); if (N) cols.push(num(id + 'n', lb, n, 'b', { gs: 1 })); };
+      grp('t', 'รวม', (r) => r.tu, (r) => r.tw, (r) => r.tn, null, (r) => r.tf, (r) => r.ts, (r) => r.tk);
+      ms.forEach((m, i) => grp(m, mLabel(m), (r) => r.u[i], (r) => r.w[i], (r) => r.n[i], (r) => r.L[i], (r) => r.f[i], (r) => r.sd[i], (r) => r.k[i]));
       return { src, hid, rows: src.slice(), def: { id: N ? 'tn' : W ? 'tw' : 'tu', d: -1 }, cols };
     };
     const sorted = (B) => {
@@ -2411,7 +2414,7 @@
       const nw = $('t-txn').querySelector('.tbl-wrap'); if (nw) nw.scrollLeft = sl;
       $('txn-pg').innerHTML = B.rows.length ? `<span>แถวที่ ${int(a + 1)}–${int(a + show.length)} จาก ${int(B.rows.length)} · ${int(new Set(B.src.filter((r) => r.reg).map((r) => r.reg)).size)} ทะเบียน</span><button type="button" class="btn ghost small" data-pg="-1"${TXN.page ? '' : ' disabled'}>ก่อนหน้า</button><span>หน้า ${int(TXN.page + 1)} / ${int(np)}</span><button type="button" class="btn ghost small" data-pg="1"${TXN.page < np - 1 ? '' : ' disabled'}>ถัดไป</button>` : '';
       const hasL = all.some((r) => r.L.some(Boolean));
-      $('txn-foot').innerHTML = ['ค่าน้ำ = ก่อนหักส่วนลด · รายได้สุทธิ = ค่าน้ำ + ค่าบริการ + งานขาย − ส่วนลด − ใบลดหนี้', B.hid && `ไม่แสดง ${int(B.hid)} แถวที่ไม่มีบิลค่าน้ำ (มีเฉพาะงานขายหรือบริการ เช่น ค่าติดตั้ง) ดูได้ที่ "รายได้สุทธิ"`, TXN.view === 'cust' && TXN.met !== 'n' ? '– = ไม่มีบิลค่าน้ำในเดือนนั้น · 0 = มีบิลแต่ไม่ได้ใช้น้ำ' : '– = ไม่มีเอกสารหรือไม่มียอดในเดือนนั้น', hasL && '* = บิลระบบเดิม ไม่มีข้อมูลหน่วยน้ำ', 'ลูกค้าที่เคยอยู่คนละประเภทหรือสาขาแยกเป็นคนละแถว',
+      $('txn-foot').innerHTML = [S.txNet ? 'ค่าน้ำหลังหักน้ำฟรี = ค่าน้ำก่อนหัก − มูลค่าน้ำฟรีตามบิล (WMS ให้ฟรีจากหน่วยแรก) ไม่รวมค่าบริการและส่วนลดอื่น · รายได้สุทธิ = ค่าน้ำ + ค่าบริการ + งานขาย − ส่วนลด − ใบลดหนี้' : 'ค่าน้ำ = ก่อนหักส่วนลด · รายได้สุทธิ = ค่าน้ำ + ค่าบริการ + งานขาย − ส่วนลด − ใบลดหนี้', B.hid && `ไม่แสดง ${int(B.hid)} แถวที่ไม่มีบิลค่าน้ำ (มีเฉพาะงานขายหรือบริการ เช่น ค่าติดตั้ง) ดูได้ที่ "รายได้สุทธิ"`, TXN.view === 'cust' && TXN.met !== 'n' ? '– = ไม่มีบิลค่าน้ำในเดือนนั้น · 0 = มีบิลแต่ไม่ได้ใช้น้ำ' : '– = ไม่มีเอกสารหรือไม่มียอดในเดือนนั้น', hasL && '* = บิลระบบเดิม ไม่มีข้อมูลหน่วยน้ำ', 'ลูกค้าที่เคยอยู่คนละประเภทหรือสาขาแยกเป็นคนละแถว',
         okTy('T3.1') && ms.includes('2026-08') && 'ทอท. ส.ค. 69 หักใบลดหนี้ 2 ใบในค่าน้ำแล้ว', S.f.moo && 'กรองหมู่: ตารางนี้รวมงานขายและใบลดหนี้ของลูกค้าในหมู่ด้วย ยอดจึงอาจไม่เท่าการ์ดด้านบน', rtList(S.f.rt).length && 'ตัวกรองประเภทรายได้ไม่มีผลกับตารางนี้'].filter(Boolean).join(' · ');
       $('t-txn').querySelectorAll('[data-so]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.so, c = B.cols.find((x) => x.id === id); TXN.sort = { id, d: B.so.id === id ? -B.so.d : c.n || id === 'm' ? -1 : 1 }; TXN.page = 0; draw(); const f = $('t-txn').querySelector(`[data-so="${id}"]`); if (f) f.focus({ preventScroll: true }); }));
       $('txn-pg').querySelectorAll('[data-pg]').forEach((b) => b.addEventListener('click', () => { TXN.page += +b.dataset.pg; draw(); const t = $('t-txn').querySelector('.tbl-wrap'); if (t) t.scrollTop = 0; }));
